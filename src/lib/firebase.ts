@@ -23,8 +23,7 @@ const firebaseConfig = {
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "memecoin-journal",
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "memecoin-journal.firebasestorage.app",
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "748290550330",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:748290550330:web:04a33a9a36541e0f062303",
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-H01LY0XBPG"
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:748290550330:web:04a33a9a36541e0f062303"
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();

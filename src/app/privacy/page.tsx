@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "How Memecoin Journal collects, uses, stores, and protects personal data.",
 };
 
-const LAST_UPDATED = "19 October 2026";
+const LAST_UPDATED = "29 November 2026";
 const CONTACT_EMAIL = "journal.memecoin@gmail.com";
 
 function Section({ id, title, children }: Readonly<{ id: string; title: string; children: React.ReactNode }>) {
@@ -93,6 +93,11 @@ export default function PrivacyPage() {
           <Section id="storage" title="4. Where your data is stored">
             <p>Firebase Authentication manages sign-in. Journal records are stored in Supabase Postgres under your Firebase user ID and protected by row-level security. Legacy Firebase-configured deployments may store journal data in Cloud Firestore with owner-only security rules.</p>
             <p>Your saved trades, research, wallet bookkeeping, paper-capital settings, rules, and goals are stored in the database used by the deployment. Some preferences are intentionally browser-only, including your AI key and provider choice, theme choice, and similar presentation settings. Browser storage is not an encrypted password manager: anyone with access to an unlocked browser profile may be able to read it.</p>
+            <h3 className="pt-2 font-semibold text-[#37352f]">Cookies, browser storage, and analytics</h3>
+            <p>The current app does not load Google Analytics, Firebase Analytics, advertising pixels, or cross-site advertising trackers. We do not use analytics cookies to count visitors. A Firebase Analytics measurement ID was present in configuration but was not connected to an analytics SDK; it has been removed from the app configuration.</p>
+            <p>The app uses browser storage to provide features you choose to use: Firebase sign-in persistence, temporary guest entries, unsent drafts, theme and display preferences, navigation state, and an optional AI provider key that you save. Session storage is used for temporary, tab-scoped state; local storage can remain in your browser profile after you close the tab. Firebase and hosting providers may also process technical data needed to authenticate requests, complete sign-in redirects, maintain security, and deliver the service.</p>
+            <p>These storage features are not used by us for advertising or visitor profiling. Clearing browser site data can sign you out and remove guest entries, unsent drafts, saved local preferences, or your locally stored AI key. Account data already synchronized to the journal database is not removed by clearing browser data; use the account deletion controls to delete saved account data.</p>
+            <p>If we add analytics or another non-essential tracker later, we will update this notice and provide an appropriate consent choice before it is activated.</p>
           </Section>
 
           <Section id="ai" title="5. AI coach and your API key">
