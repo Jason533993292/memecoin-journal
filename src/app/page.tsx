@@ -6,6 +6,7 @@ import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
+import CommunityLinks from "../components/CommunityLinks";
 import LoadingState from "../components/LoadingState";
 import { fetchWithTimeout } from "../lib/fetchWithTimeout";
 const DashboardView = dynamic(() => import("../components/DashboardView"), { loading: () => <SectionLoading /> });
@@ -276,6 +277,9 @@ function PublicWorkspace() {
         {currentTab === "ai-coach" && <AiCoachView trades={activeTrades} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} />}
         {currentTab === "guide" && <GuideView onStartTour={startGuestTour} />}
         {currentTab === "support" && <SupportView />}
+        <footer className="mt-10 border-t border-[#e9e9e7] py-4 text-xs text-[#787774]">
+          <CommunityLinks />
+        </footer>
       </main>
       {accessChoiceOpen && <AccessChoiceModal onClose={closeAccessChoice} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
       {authOpen && <AuthModal key={authMode} initialMode={authMode} onClose={() => setAuthOpen(false)} />}
@@ -962,6 +966,8 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
         <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setCurrentTab("support")} className="hover:text-[#2383e2]">Support the project</button>
+        <span className="mx-3" aria-hidden="true">·</span>
+        <CommunityLinks className="inline-flex" />
       </footer>
     </div>
   );

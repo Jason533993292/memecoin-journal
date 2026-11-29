@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import CommunityLinks from "@/components/CommunityLinks";
 
 export const metadata: Metadata = {
   title: "Privacy Notice | Memecoin Journal",
@@ -127,6 +128,7 @@ export default function PrivacyPage() {
         <footer className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e9e7] pt-6 text-xs text-[#696864]">
           <span>© {new Date().getFullYear()} Philippe.A · Memecoin Journal</span>
           <Link href="/terms" className="font-medium text-[#0b63b6] hover:underline">Read the Terms of Use</Link>
+          <CommunityLinks />
         </footer>
       </article>
     </main>

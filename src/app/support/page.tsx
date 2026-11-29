@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SupportView from "@/components/SupportView";
+import CommunityLinks from "@/components/CommunityLinks";
 
 export const metadata: Metadata = {
   title: "Support the Project | Memecoin Journal",
@@ -23,6 +24,7 @@ export default function SupportPage() {
           <Link href="/" className="font-medium text-[#0b63b6] hover:underline">Return to the journal</Link>
           <Link href="/privacy" className="hover:text-[#0b63b6] hover:underline">Privacy</Link>
           <Link href="/terms" className="hover:text-[#0b63b6] hover:underline">Terms</Link>
+          <CommunityLinks className="ml-auto" />
         </footer>
       </div>
     </main>

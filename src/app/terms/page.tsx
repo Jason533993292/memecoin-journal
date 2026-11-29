@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import CommunityLinks from "@/components/CommunityLinks";
 
 export const metadata: Metadata = {
   title: "Terms of Use | Memecoin Journal",
@@ -119,6 +120,7 @@ export default function TermsPage() {
         <footer className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e9e7] pt-6 text-xs text-[#696864]">
           <span>© {new Date().getFullYear()} Philippe.A · Memecoin Journal</span>
           <Link href="/privacy" className="font-medium text-[#0b63b6] hover:underline">Read the Privacy Notice</Link>
+          <CommunityLinks />
         </footer>
       </article>
     </main>
