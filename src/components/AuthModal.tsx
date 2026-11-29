@@ -15,9 +15,11 @@ function getAuthError(error: unknown) {
 
 export default function AuthModal({
   onClose,
+  onOpenLegal,
   initialMode = "signup",
 }: {
   onClose?: () => void;
+  onOpenLegal?: (kind: "privacy" | "terms") => void;
   initialMode?: "signin" | "signup";
 }) {
   const { loginWithGoogle, loginWithEmail, signUpWithEmail, resetPassword } = useAuth();
@@ -274,9 +276,9 @@ export default function AuthModal({
 
         <p className="text-center text-[10px] leading-4 text-neutral-400">
           By creating an account or continuing to use the journal, you acknowledge the{" "}
-          <a href="/terms" className="text-neutral-300 underline underline-offset-2">Terms</a>
+          <button type="button" onClick={() => onOpenLegal?.("terms")} className="text-neutral-300 underline underline-offset-2">Terms</button>
           {" "}and{" "}
-          <a href="/privacy" className="text-neutral-300 underline underline-offset-2">Privacy notice</a>.
+          <button type="button" onClick={() => onOpenLegal?.("privacy")} className="text-neutral-300 underline underline-offset-2">Privacy notice</button>.
         </p>
       </div>
     </div>

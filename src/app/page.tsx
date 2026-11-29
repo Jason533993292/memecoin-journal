@@ -158,6 +158,7 @@ function PublicWorkspace() {
   const [accessChoiceOpen, setAccessChoiceOpen] = useState(true);
   const [accessChoicePurpose, setAccessChoicePurpose] = useState<"entry" | "trade" | "feature">("entry");
   const [authOpen, setAuthOpen] = useState(false);
+  const [legalPanel, setLegalPanel] = useState<"privacy" | "terms" | null>(null);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
   const [guestMode, setGuestMode] = useState(false);
   const [guestTutorialOpen, setGuestTutorialOpen] = useState(false);
@@ -278,11 +279,19 @@ function PublicWorkspace() {
         {currentTab === "guide" && <GuideView onStartTour={startGuestTour} />}
         {currentTab === "support" && <SupportView />}
         <footer className="mt-10 border-t border-[#e9e9e7] py-4 text-xs text-[#787774]">
-          <CommunityLinks />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
+            </div>
+            <CommunityLinks />
+          </div>
         </footer>
       </main>
       {accessChoiceOpen && <AccessChoiceModal onClose={closeAccessChoice} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
-      {authOpen && <AuthModal key={authMode} initialMode={authMode} onClose={() => setAuthOpen(false)} />}
+      {authOpen && <AuthModal key={authMode} initialMode={authMode} onClose={() => setAuthOpen(false)} onOpenLegal={setLegalPanel} />}
+      <LegalModal kind={legalPanel} onClose={() => setLegalPanel(null)} onChange={setLegalPanel} />
       {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
       {guestTutorialOpen && <WelcomeTourModal isOpen onClose={() => { setGuestTutorialOpen(false); setGuestFeedbackOpen(false); if (openTradeAfterGuestTutorial) setTradeModalOpen(true); }} onComplete={() => { setGuestTutorialOpen(false); setGuestFeedbackOpen(false); if (openTradeAfterGuestTutorial) setTradeModalOpen(true); }} onNavigateTab={navigate} />}
       {guestFeedbackOpen && <FeedbackModal isOpen onClose={() => setGuestFeedbackOpen(false)} user={null} currentSection={currentTab} onRequestSignIn={() => { setGuestFeedbackOpen(false); openAuth("signin"); }} />}
