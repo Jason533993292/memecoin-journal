@@ -95,3 +95,12 @@ export function getRMultiple(trade: Trade): number | null {
   if (!Number.isFinite(trade.pnlSol)) return null;
   return trade.pnlSol / trade.initialRiskSol;
 }
+
+/** Rank performance in the currency currently shown to the trader. */
+export function comparePnlDescending(
+  a: { pnlSol: number; pnlUsd: number },
+  b: { pnlSol: number; pnlUsd: number },
+  currency: "SOL" | "USD",
+): number {
+  return currency === "USD" ? b.pnlUsd - a.pnlUsd : b.pnlSol - a.pnlSol;
+}

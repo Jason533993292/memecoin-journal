@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Trade } from "../lib/types";
 import { formatRealizedPnl, formatSol, getTradeDate } from "../lib/utils";
 import { DEFAULT_GOOD_TAGS } from "../lib/constants";
-import { getUsdValueStatus } from "../lib/tradeCalculations";
+import { comparePnlDescending, getUsdValueStatus } from "../lib/tradeCalculations";
 import { BarChart3, Layers, Target, Clock, Tag, Lightbulb, CalendarDays, ShieldAlert, ShieldCheck, Gauge } from "lucide-react";
 import EmptyState from "./EmptyState";
 import TiltStreakHeatmap from "./TiltStreakHeatmap";
@@ -64,8 +64,8 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
         pnlSol: parseFloat(data.pnlSol.toFixed(2)),
         pnlUsd: parseFloat(data.pnlUsd.toFixed(2)),
       }))
-      .sort((a, b) => b.pnlSol - a.pnlSol);
-  }, [trades, solPrice]);
+      .sort((a, b) => comparePnlDescending(a, b, currencyMode));
+  }, [trades, solPrice, currencyMode]);
 
   // 3. Trade Duration Analytics (Winners vs Losers)
   const durationStats = useMemo(() => {
