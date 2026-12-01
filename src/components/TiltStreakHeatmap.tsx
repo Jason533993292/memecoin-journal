@@ -11,6 +11,7 @@ import { formatRealizedPnl, formatSol, getLocalDayKey, getTradeDate } from "../l
 interface TiltStreakHeatmapProps {
   trades: Trade[];
   solPrice?: number;
+  currency?: "SOL" | "USD";
   onSelectTrade?: (trade: Trade) => void;
 }
 
@@ -25,7 +26,7 @@ type CalendarDay = {
 
 const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrade }: TiltStreakHeatmapProps) {
+export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrade, currency: analyticsCurrency }: TiltStreakHeatmapProps) {
   const { user } = useAuth();
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
@@ -39,7 +40,7 @@ export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrad
 
   const currencyStorageKey = user ? `memecoin_journal_${user.uid}_calendar_currency` : "calendar_currency";
   const storedCurrency = useLocalStorageValue(currencyStorageKey);
-  const currency = storedCurrency === "USD" ? storedCurrency : "SOL";
+  const currency = analyticsCurrency ?? (storedCurrency === "USD" ? "USD" : "SOL");
 
   const handleCurrencyChange = (nextCurrency: "SOL" | "USD") => {
     if (user) writeLocalStorageValue(currencyStorageKey, nextCurrency);
@@ -144,21 +145,23 @@ export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrad
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-0.5 bg-[#f1f1ef] p-0.5 rounded-lg border border-[#e3e2de] text-[11px]">
-            {(["SOL", "USD"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => handleCurrencyChange(option)}
-                aria-pressed={currency === option}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                  currency === option ? "bg-white text-[#37352f] shadow-xs" : "text-[#787774] hover:text-[#37352f]"
-                }`}
-              >
-                {option === "USD" ? "USD ($)" : option}
-              </button>
-            ))}
-          </div>
+          {analyticsCurrency === undefined && (
+            <div className="flex items-center gap-0.5 bg-[#f1f1ef] p-0.5 rounded-lg border border-[#e3e2de] text-[11px]">
+              {(["SOL", "USD"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => handleCurrencyChange(option)}
+                  aria-pressed={currency === option}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                    currency === option ? "bg-white text-[#37352f] shadow-xs" : "text-[#787774] hover:text-[#37352f]"
+                  }`}
+                >
+                  {option === "USD" ? "USD ($)" : option}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#e9e9e7] rounded-full font-bold shadow-xs">
             <span className="text-[10px] text-[#787774] font-medium uppercase">Month P&amp;L</span>
