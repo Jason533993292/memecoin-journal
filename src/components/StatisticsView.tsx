@@ -191,6 +191,22 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
   }, [trades]);
   const riskAnalytics = useMemo(() => calculateRiskAnalytics(trades), [trades]);
 
+  const currencySelector = (
+    <div role="group" aria-label="Statistics currency" className="flex shrink-0 rounded-lg border border-[#e3e2de] bg-white p-1 text-xs font-semibold">
+      {(["SOL", "USD"] as const).map((unit) => (
+        <button
+          key={unit}
+          type="button"
+          onClick={() => setCurrencyMode(unit)}
+          aria-pressed={currencyMode === unit}
+          className={`rounded-md px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2383e2] ${currencyMode === unit ? "bg-[#f1f1ef] text-[#37352f]" : "text-[#787774]"}`}
+        >
+          {unit === "USD" ? "USD ($)" : unit}
+        </button>
+      ))}
+    </div>
+  );
+
   if (trades.length === 0) {
     return (
       <div className="journal-page">
@@ -214,9 +230,7 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
             </p>
           </div>
           </div>
-          <div aria-label="Statistics currency" className="flex rounded-lg border border-[#e3e2de] bg-white p-1 text-xs font-semibold">
-            {(["SOL", "USD"] as const).map((unit) => <button key={unit} type="button" onClick={() => setCurrencyMode(unit)} aria-pressed={currencyMode === unit} className={`rounded-md px-3 py-1.5 ${currencyMode === unit ? "bg-[#f1f1ef] text-[#37352f]" : "text-[#787774]"}`}>{unit === "USD" ? "USD ($)" : unit}</button>)}
-          </div>
+          {currencySelector}
         </div>
 
         <EmptyState icon={<BarChart3 size={22} />} title="Analytics begin with your first trade" detail="Log a trade from the Dashboard or Trade Journal. Setup performance, holding-time patterns, risk, and discipline insights will appear here automatically." />
@@ -234,7 +248,8 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
           <span className="text-[#37352f] font-medium">Analytics</span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2383e2]">
             <BarChart3 size={20} />
           </span>
@@ -246,6 +261,8 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
               All time · {trades.length} journaled trades. Weekly and monthly reviews below use their own date range.
             </p>
           </div>
+          </div>
+          {currencySelector}
         </div>
       </div>
 
