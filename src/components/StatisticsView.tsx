@@ -269,7 +269,7 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
       <PerformanceReportCard trades={trades} currency={currencyMode} solPrice={solPrice} />
 
       {/* Tilt & Streak Heatmap */}
-      <TiltStreakHeatmap trades={trades} solPrice={solPrice} onSelectTrade={onSelectTrade} />
+      <TiltStreakHeatmap trades={trades} solPrice={solPrice} onSelectTrade={onSelectTrade} currency={currencyMode} />
 
       <section className="rounded-xl border border-[#e9e9e7] bg-white p-5 shadow-xs" aria-labelledby="risk-dashboard-title">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#f1f1ef] pb-3"><div className="flex items-center gap-2"><ShieldAlert size={16} className="text-amber-600"/><div><h2 id="risk-dashboard-title" className="text-sm font-semibold text-[#37352f]">Risk &amp; Capital Deployment</h2><p className="text-xs text-[#787774]">Historical completed trades only—not a live open-position or wallet-exposure feed.</p></div></div><span className="text-[10px] text-[#9b9a97]">{riskAnalytics.recordedRiskCount}/{trades.length} trades include initial risk</span></div>
