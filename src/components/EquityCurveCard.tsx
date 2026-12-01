@@ -1,5 +1,7 @@
 "use client";
 
+import { useDisplayCurrency } from "../lib/useDisplayCurrency";
+
 import { useState, useMemo } from "react";
 import { Trade } from "../lib/types";
 import { getTradeTimestamp, getTradeDate } from "../lib/utils";
@@ -32,7 +34,7 @@ interface EquityCurveCardProps {
 export default function EquityCurveCard({ trades, solPrice = 150, onSelectTrade }: EquityCurveCardProps) {
   const now = useCurrentTime();
   const [timeframe, setTimeframe] = useState<"all" | "30d" | "7d">("all");
-  const [currency, setCurrency] = useState<"SOL" | "USD">("SOL");
+  const [currency, setCurrency] = useDisplayCurrency();
   const [chartMode, setChartMode] = useState<"equity" | "underwater">("equity");
   const [curveType, setCurveType] = useState<"pnl" | "balance">("pnl");
   const [startingCapitalSol, setStartingCapitalSol] = useState<number>(10);

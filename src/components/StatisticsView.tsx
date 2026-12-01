@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDisplayCurrency } from "../lib/useDisplayCurrency";
+
+import { useMemo } from "react";
 import { Trade } from "../lib/types";
 import { formatRealizedPnl, formatSol, getTradeDate } from "../lib/utils";
 import { DEFAULT_GOOD_TAGS } from "../lib/constants";
@@ -19,7 +21,7 @@ interface StatisticsViewProps {
 }
 
 export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }: StatisticsViewProps) {
-  const [currencyMode, setCurrencyMode] = useState<"SOL" | "USD">("SOL");
+  const [currencyMode, setCurrencyMode] = useDisplayCurrency();
   const formatPnl = (sol: number, usd = sol * solPrice) =>
     formatRealizedPnl(currencyMode === "SOL" ? sol : usd, currencyMode);
 
