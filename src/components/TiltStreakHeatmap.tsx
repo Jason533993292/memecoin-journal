@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useDisplayCurrency } from "../lib/useDisplayCurrency";
 import { Trade } from "../lib/types";
 import { getUsdValueStatus } from "../lib/tradeCalculations";
-import { useLocalStorageValue, writeLocalStorageValue } from "../lib/useLocalStorage";
 import { formatRealizedPnl, formatSol, getLocalDayKey, getTradeDate } from "../lib/utils";
 
 interface TiltStreakHeatmapProps {
@@ -27,7 +26,7 @@ type CalendarDay = {
 const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrade, currency: analyticsCurrency }: TiltStreakHeatmapProps) {
-  const { user } = useAuth();
+  const [sharedCurrency, handleCurrencyChange] = useDisplayCurrency();
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth();
@@ -38,13 +37,7 @@ export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrad
   const [setupFilter, setSetupFilter] = useState("all");
   const [modeFilter, setModeFilter] = useState<"all" | "paper" | "real">("all");
 
-  const currencyStorageKey = user ? `memecoin_journal_${user.uid}_calendar_currency` : "calendar_currency";
-  const storedCurrency = useLocalStorageValue(currencyStorageKey);
-  const currency = analyticsCurrency ?? (storedCurrency === "USD" ? "USD" : "SOL");
-
-  const handleCurrencyChange = (nextCurrency: "SOL" | "USD") => {
-    if (user) writeLocalStorageValue(currencyStorageKey, nextCurrency);
-  };
+  const currency = analyticsCurrency ?? sharedCurrency;
 
   const filterOptions = useMemo(() => ({
     wallets: Array.from(new Set(trades.map((trade) => trade.wallet).filter(Boolean))).sort(),
