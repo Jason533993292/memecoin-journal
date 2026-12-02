@@ -57,7 +57,7 @@ export async function saveSupabaseDailyJournalEntry(userId: string, entry: Daily
     linked_trade_ids: entry.linkedTradeIds,
     created_at: new Date(entry.createdAt).toISOString(),
     updated_at: new Date(entry.updatedAt).toISOString(),
-    details: cleanJournalDetails(entry.details) as unknown as Json,
+    details: cleanJournalDetails(entry.details) as unknown as NonNullable<Json>,
   };
   if (typeof expectedUpdatedAt === "number") {
     const { data, error } = await getSupabaseClient().from("daily_journal_entries").update(row)
@@ -103,7 +103,7 @@ export async function saveSupabaseResearch(userId: string, item: ResearchItem) {
   const { error } = await getSupabaseClient().from("coin_research").upsert({
     user_id: userId,
     ca: normalizedCa,
-    data: payload as unknown as Json,
+    data: payload as unknown as NonNullable<Json>,
     created_at: new Date(item.createdAt).toISOString(),
     updated_at: new Date(item.updatedAt).toISOString(),
   }, { onConflict: "user_id,ca" });

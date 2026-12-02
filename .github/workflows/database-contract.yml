@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
-          version: v2.stable
+          version: 2.122.1
       - name: Regenerate hosted database types
         run: supabase gen types typescript --project-id "$SUPABASE_PROJECT_REF" > /tmp/database.types.ts
         env:
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
-          version: v2.stable
+          version: 2.122.1
       - name: Link protected staging project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
         env:

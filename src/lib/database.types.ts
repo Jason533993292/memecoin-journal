@@ -47,6 +47,7 @@ export type Database = {
           request_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type: string
@@ -67,21 +68,22 @@ export type Database = {
         Row: {
           ca: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ca: string
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           ca?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -92,7 +94,7 @@ export type Database = {
           confidence_level: number | null
           content_html: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           emotion_intensity: number | null
           emotions: string[]
           energy_level: number | null
@@ -106,11 +108,12 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence_level?: number | null
           content_html?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           emotion_intensity?: number | null
           emotions?: string[]
           energy_level?: number | null
@@ -128,7 +131,7 @@ export type Database = {
           confidence_level?: number | null
           content_html?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           emotion_intensity?: number | null
           emotions?: string[]
           energy_level?: number | null
@@ -156,6 +159,7 @@ export type Database = {
           note: string | null
           previous_status: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email: string
@@ -200,6 +204,7 @@ export type Database = {
           next_attempt_at: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           completed_at?: string | null
@@ -237,6 +242,7 @@ export type Database = {
           revoked_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           revoked_at?: string
           user_id: string
@@ -264,15 +270,15 @@ export type Database = {
           exit_liquidity_usd: number | null
           exit_market_cap_usd: number | null
           exit_time: string | null
-          extra: Json
+          extra: NonNullable<Json>
           fees_sol: number | null
-          good_tags: Json
+          good_tags: NonNullable<Json>
           id: string
           initial_risk_sol: number | null
           is_paper: boolean | null
           liquidity: number | null
           mcap: number | null
-          mistakes: Json
+          mistakes: NonNullable<Json>
           name: string
           notes: string | null
           pnl_sol: number
@@ -295,6 +301,7 @@ export type Database = {
           wallet: string
           would_take_again: boolean | null
         }
+        ComputedFields: never
         Insert: {
           bought_sol?: number
           bought_usd?: number | null
@@ -311,15 +318,15 @@ export type Database = {
           exit_liquidity_usd?: number | null
           exit_market_cap_usd?: number | null
           exit_time?: string | null
-          extra?: Json
+          extra?: NonNullable<Json>
           fees_sol?: number | null
-          good_tags?: Json
+          good_tags?: NonNullable<Json>
           id: string
           initial_risk_sol?: number | null
           is_paper?: boolean | null
           liquidity?: number | null
           mcap?: number | null
-          mistakes?: Json
+          mistakes?: NonNullable<Json>
           name: string
           notes?: string | null
           pnl_sol?: number
@@ -358,15 +365,15 @@ export type Database = {
           exit_liquidity_usd?: number | null
           exit_market_cap_usd?: number | null
           exit_time?: string | null
-          extra?: Json
+          extra?: NonNullable<Json>
           fees_sol?: number | null
-          good_tags?: Json
+          good_tags?: NonNullable<Json>
           id?: string
           initial_risk_sol?: number | null
           is_paper?: boolean | null
           liquidity?: number | null
           mcap?: number | null
-          mistakes?: Json
+          mistakes?: NonNullable<Json>
           name?: string
           notes?: string | null
           pnl_sol?: number
@@ -415,6 +422,7 @@ export type Database = {
           user_id: string
           viewport: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           browser?: string
@@ -465,19 +473,20 @@ export type Database = {
       }
       user_settings: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           setting_key: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          data: Json
+          data: NonNullable<Json>
           setting_key: string
           updated_at?: string
           user_id: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           setting_key?: string
           updated_at?: string
           user_id?: string
@@ -493,7 +502,7 @@ export type Database = {
           fee_sol: number
           id: string
           mint: string
-          raw: Json
+          raw: NonNullable<Json>
           signature: string
           sol_change: number
           source: string
@@ -503,6 +512,7 @@ export type Database = {
           user_id: string
           wallet_link_id: string
         }
+        ComputedFields: never
         Insert: {
           block_time: string
           created_at?: string
@@ -511,7 +521,7 @@ export type Database = {
           fee_sol?: number
           id?: string
           mint: string
-          raw?: Json
+          raw?: NonNullable<Json>
           signature: string
           sol_change?: number
           source?: string
@@ -529,7 +539,7 @@ export type Database = {
           fee_sol?: number
           id?: string
           mint?: string
-          raw?: Json
+          raw?: NonNullable<Json>
           signature?: string
           sol_change?: number
           source?: string
@@ -565,6 +575,7 @@ export type Database = {
           verification_nonce: string | null
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address: string
           created_at?: string
@@ -604,6 +615,7 @@ export type Database = {
           successful: number
           unsupported: number
         }
+        ComputedFields: never
         Insert: {
           failed?: number
           hour: string
@@ -624,7 +636,7 @@ export type Database = {
           amount_usd: number | null
           created_at: string
           date: string
-          extra: Json
+          extra: NonNullable<Json>
           id: string
           notes: string | null
           type: string
@@ -632,12 +644,13 @@ export type Database = {
           wallet_id: string
           wallet_name: string
         }
+        ComputedFields: never
         Insert: {
           amount_sol: number
           amount_usd?: number | null
           created_at: string
           date: string
-          extra?: Json
+          extra?: NonNullable<Json>
           id: string
           notes?: string | null
           type: string
@@ -650,7 +663,7 @@ export type Database = {
           amount_usd?: number | null
           created_at?: string
           date?: string
-          extra?: Json
+          extra?: NonNullable<Json>
           id?: string
           notes?: string | null
           type?: string
@@ -664,16 +677,17 @@ export type Database = {
         Row: {
           address: string
           balance_sol: number
-          extra: Json
+          extra: NonNullable<Json>
           id: string
           name: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           balance_sol?: number
-          extra?: Json
+          extra?: NonNullable<Json>
           id: string
           name: string
           updated_at: string
@@ -682,7 +696,7 @@ export type Database = {
         Update: {
           address?: string
           balance_sol?: number
-          extra?: Json
+          extra?: NonNullable<Json>
           id?: string
           name?: string
           updated_at?: string
@@ -733,7 +747,10 @@ export type Database = {
         Args: { input_value: Json; max_item_length: number; max_items: number }
         Returns: boolean
       }
-      is_trusted_journal_jwt: { Args: never; Returns: boolean }
+      is_trusted_journal_jwt: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       patch_user_preferences: {
         Args: { p_patch: Json; p_user_id: string }
         Returns: undefined
