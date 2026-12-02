@@ -6,6 +6,8 @@ import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
+import { canUseInvesting } from "../lib/investing";
+const InvestingView = dynamic(() => import("../components/InvestingView"));
 import CommunityLinks from "../components/CommunityLinks";
 import LoadingState from "../components/LoadingState";
 import { fetchWithTimeout } from "../lib/fetchWithTimeout";
@@ -705,6 +707,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
           </div>
         )}
 
+        {currentTab === "investing" && canUseInvesting(user.email, user.emailVerified) && <InvestingView key={user.uid} />}
         {currentTab === "dashboard" && (
           <DashboardView
             key={user.uid}

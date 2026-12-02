@@ -31,6 +31,7 @@ import { LogIn, LogOut, MailCheck, Trash2, User as UserIcon } from "lucide-react
 import { useToast } from "./Toast";
 import InstallAppButton from "./InstallAppButton";
 import AccountSecurityHistoryModal from "./AccountSecurityHistoryModal";
+import { canUseInvesting } from "../lib/investing";
 
 interface TopBannerProps {
   currentTab: string;
@@ -131,7 +132,9 @@ export default function TopBanner({
     { id: "support", label: "Support", title: "Support the Project", icon: HeartHandshake },
   ];
 
-  const activeTab = currentTab === "guide"
+  const activeTab = currentTab === "investing"
+    ? { id: "investing", label: "Crypto investing", title: "Crypto investing · Private preview", icon: Wallet }
+    : currentTab === "guide"
     ? { id: "guide", label: "Guide", title: "Help & Tutorial", icon: BookOpenCheck }
     : tabs.find((tab) => tab.id === currentTab) ?? tabs[0];
   const ActiveTabIcon = activeTab.icon;
@@ -142,7 +145,7 @@ export default function TopBanner({
         <div className="sidebar-brand flex h-16 items-center border-b border-white/8 px-5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2383e2] text-xs font-black tracking-tight text-black shadow-lg shadow-blue-950/30">MJ</div>
           <div className="sidebar-label min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight">Memecoin Journal</p>
+            {canUseInvesting(user?.email, user?.emailVerified) ? <label className="block text-xs">Workspace<select aria-label="Journal workspace" value={currentTab === 'investing' ? 'investing' : 'dashboard'} onChange={e => setCurrentTab(e.target.value)} className="mt-1 w-full rounded-md border border-white/20 bg-[#17191e] p-1 text-xs text-white"><option value="dashboard">Memecoin trading</option><option value="investing">Crypto investing · Private</option></select></label> : <p className="truncate text-sm font-semibold tracking-tight">Memecoin Journal</p>}
             <p className="text-[10px] text-neutral-500">Trading workspace</p>
           </div>
         </div>
