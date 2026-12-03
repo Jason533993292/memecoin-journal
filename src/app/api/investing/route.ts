@@ -34,7 +34,10 @@ export async function PUT(request: Request) {
     if ((existing.data?.updated_at ?? null) !== input.version) return NextResponse.json({error:'Records changed. Reload before saving.'},{status:409});
     const merged = {...preferences(existing.data?.data),cryptoInvestingPreview:book as unknown as NonNullable<Json>};
     if (Buffer.byteLength(JSON.stringify(merged),'utf8') > 45_000) return NextResponse.json({error:'Private preview storage is full. Export your records before continuing.'},{status:400});
-    const row = {user_id:user.uid,setting_key:key,data:merged,updated_at:new Date().toISOString()};
+    // Always advance the version, even when two edits share a clock tick.
+    const previousTime = existing.data ? Date.parse(existing.data.updated_at) : 0;
+    const updatedAt = new Date(Math.max(Date.now(), previousTime + 1)).toISOString();
+    const row = {user_id:user.uid,setting_key:key,data:merged,updated_at:updatedAt};
     const result = input.version === null
       ? await db.from('user_settings').insert(row).select('updated_at')
       : await db.from('user_settings').update(row).eq('user_id',user.uid).eq('setting_key',key).eq('updated_at',input.version).select('updated_at');
