@@ -110,7 +110,7 @@ export default function PrivacyAnalytics({ measurementId }: { measurementId: str
             <button
               type="button"
               onClick={() => choose("allow")}
-              className="rounded-lg bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-white hover:brightness-95"
+              className="rounded-lg bg-[#0b4f8a] px-3 py-2 text-xs font-semibold text-white hover:bg-[#093f6e]"
             >
               Allow Google Analytics
             </button>
