@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "How Memecoin Journal collects, uses, stores, and protects personal data.",
 };
 
-const LAST_UPDATED = "29 November 2026";
+const LAST_UPDATED = "6 December 2026";
 const CONTACT_EMAIL = "journal.memecoin@gmail.com";
 
 function Section({ id, title, children }: Readonly<{ id: string; title: string; children: React.ReactNode }>) {
@@ -94,10 +94,11 @@ export default function PrivacyPage() {
             <p>Firebase Authentication manages sign-in. Journal records are stored in Supabase Postgres under your Firebase user ID and protected by row-level security. Legacy Firebase-configured deployments may store journal data in Cloud Firestore with owner-only security rules.</p>
             <p>Your saved trades, research, wallet bookkeeping, paper-capital settings, rules, and goals are stored in the database used by the deployment. Some preferences are intentionally browser-only, including your AI key and provider choice, theme choice, and similar presentation settings. Browser storage is not an encrypted password manager: anyone with access to an unlocked browser profile may be able to read it.</p>
             <h3 className="pt-2 font-semibold text-[#37352f]">Cookies, browser storage, and analytics</h3>
-            <p>The current app does not load Google Analytics, Firebase Analytics, advertising pixels, or cross-site advertising trackers. We do not use analytics cookies to count visitors. A Firebase Analytics measurement ID was present in configuration but was not connected to an analytics SDK; it has been removed from the app configuration.</p>
+            <p>Optional Google Analytics 4 may be enabled after you choose “Allow Google Analytics” in the site’s privacy-choice prompt. If enabled, it measures site visits and page views. The Google tag is not loaded if you decline or have not made a choice. You can reopen “Privacy choices” at any time. Advertising storage, Google signals, and ad personalization are disabled in this integration.</p>
+            <p>Google Analytics may use first-party analytics cookies and processes browser, device, network, and page-activity data. Google states that Analytics collects IP addresses during transmission but does not log or store them. We do not intentionally send your account email, wallet addresses, journal records, or investing data to Google Analytics. See Google’s <a className="font-medium text-[#0b63b6] hover:underline" href="https://policies.google.com/privacy" rel="noreferrer">Privacy Policy</a> for its handling details.</p>
             <p>The app uses browser storage to provide features you choose to use: Firebase sign-in persistence, temporary guest entries, unsent drafts, theme and display preferences, navigation state, and an optional AI provider key that you save. Session storage is used for temporary, tab-scoped state; local storage can remain in your browser profile after you close the tab. Firebase and hosting providers may also process technical data needed to authenticate requests, complete sign-in redirects, maintain security, and deliver the service.</p>
             <p>These storage features are not used by us for advertising or visitor profiling. Clearing browser site data can sign you out and remove guest entries, unsent drafts, saved local preferences, or your locally stored AI key. Account data already synchronized to the journal database is not removed by clearing browser data; use the account deletion controls to delete saved account data.</p>
-            <p>If we add analytics or another non-essential tracker later, we will update this notice and provide an appropriate consent choice before it is activated.</p>
+            <p>Google Analytics is optional and activates only after you allow it. Declining does not affect use of the app. A browser’s “Do Not Track” setting also prevents the tag from loading.</p>
           </Section>
 
           <Section id="ai" title="5. AI coach and your API key">
@@ -107,7 +108,7 @@ export default function PrivacyPage() {
           </Section>
 
           <Section id="sharing" title="6. Service providers and disclosures">
-            <p>We use Google Firebase for authentication, Supabase Postgres for journal storage, and Railway or Vercel for hosting and server endpoints depending on the deployment. Legacy Firebase-configured deployments may use Cloud Firestore. Public Solana RPC and market-data services are contacted when you request a lookup, and your selected AI provider is contacted when you request a review.</p>
+            <p>We use Google Firebase for authentication, Supabase Postgres for journal storage, and Railway or Vercel for hosting and server endpoints depending on the deployment. Legacy Firebase-configured deployments may use Cloud Firestore. If you opt into analytics, Google Analytics receives the limited visit and page-view data described above. Public Solana RPC and market-data services are contacted when you request a lookup, and your selected AI provider is contacted when you request a review.</p>
             <p>These providers may process data in countries outside Belgium or the European Economic Area. Their handling of data is governed by their own terms, privacy notices, and applicable transfer safeguards. We may also disclose data where required to comply with law, enforce rights, or protect users and the service.</p>
             <p>We do not sell personal data, use it for behavioural advertising, or knowingly allow third parties to use it for their own marketing.</p>
           </Section>
