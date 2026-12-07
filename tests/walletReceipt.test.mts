@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { receiptEvidence } from "../src/lib/walletReceipt.ts";
+import { receiptEvidence, walletSwapCosts } from "../src/lib/walletReceipt.ts";
 
 const venue = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 test("a nested venue swap is recognized but an unknown program or liquidity instruction is not", () => {
@@ -23,4 +23,16 @@ test("Raydium CPMM swaps are recognized and deposits stay unsupported", () => {
     assert.equal(receiptEvidence([invoke, "Program log: Instruction: " + instruction], [], "wallet"), "swap");
   }
   assert.equal(receiptEvidence([invoke, "Program log: Instruction: Deposit"], [], "wallet"), "unknown");
+});
+
+test("native tips are counted once and unknown payments are identified for review", () => {
+  const payment = (destination: string, lamports: number) => ({
+    program: "system", parsed: { type: "transfer", info: { source: "owner", destination, lamports } },
+  });
+  const result = walletSwapCosts("owner", [payment("other", 100)], [
+    payment("96gYZGLnJYVFmbjzopPSU6QiEV5fGqZNyN9nmNhvrZU5", 1200000),
+  ], 0.000005, -0.5012051);
+  assert.equal(Math.round(result.quoteChange * 1e9), -500000100);
+  assert.equal(Math.round(result.feeSol * 1e9), 1205000);
+  assert.deepEqual(result.unknownOutgoing, [{ destination: "other", lamports: 100 }]);
 });
