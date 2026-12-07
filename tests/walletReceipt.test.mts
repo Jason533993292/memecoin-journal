@@ -16,3 +16,11 @@ test("plain token and native transfers remain transfers even alongside a payment
   assert.equal(receiptEvidence([], [payment, token], "wallet"), "native-transfer");
   assert.equal(receiptEvidence([], [token, {programId:"unknown"}], "wallet"), "unknown");
 });
+
+test("Raydium CPMM swaps are recognized and deposits stay unsupported", () => {
+  const invoke = "Program CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C invoke [1]";
+  for (const instruction of ["SwapBaseInput", "SwapBaseOutput"]) {
+    assert.equal(receiptEvidence([invoke, "Program log: Instruction: " + instruction], [], "wallet"), "swap");
+  }
+  assert.equal(receiptEvidence([invoke, "Program log: Instruction: Deposit"], [], "wallet"), "unknown");
+});
