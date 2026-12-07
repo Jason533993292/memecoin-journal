@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const CONSENT_KEY = "memecoin_journal_analytics_consent_v1";
+const GTM_CONTAINER_ID = "GTM-KQ7PW65P";
 type GtagCommand = (...args: unknown[]) => void;
 
 declare global {
@@ -16,27 +17,24 @@ declare global {
 
 type Consent = "allow" | "deny" | null;
 
-function prepareGoogleTag(measurementId: string) {
+function prepareGoogleTagManager() {
   window.dataLayer ??= [];
   window.gtag ??= (...args: unknown[]) => window.dataLayer?.push(args);
   window.gtag("consent", "default", {
-    analytics_storage: "granted",
+    analytics_storage: "denied",
     ad_storage: "denied",
     ad_user_data: "denied",
     ad_personalization: "denied",
   });
   window.gtag("js", new Date());
-  window.gtag("config", measurementId, {
-    send_page_view: false,
-    page_location: `${window.location.origin}${window.location.pathname}`,
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
+  window.gtag("consent", "update", {
+    analytics_storage: "granted",
   });
 }
 
-export default function PrivacyAnalytics({ measurementId }: { measurementId: string }) {
+export default function PrivacyAnalytics() {
   const pathname = usePathname();
-  const configured = /^G-[A-Z0-9]+$/i.test(measurementId);
+  const configured = /^GTM-[A-Z0-9]+$/i.test(GTM_CONTAINER_ID);
   const [consent, setConsent] = useState<Consent>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
@@ -51,7 +49,7 @@ export default function PrivacyAnalytics({ measurementId }: { measurementId: str
         // Private browsing or browser policy can disable local storage.
       }
       if (saved === "allow" || saved === "deny") {
-        if (saved === "allow" && window.navigator.doNotTrack !== "1") prepareGoogleTag(measurementId);
+        if (saved === "allow" && window.navigator.doNotTrack !== "1") prepareGoogleTagManager();
         setConsent(saved);
       } else {
         setOpen(true);
@@ -59,7 +57,7 @@ export default function PrivacyAnalytics({ measurementId }: { measurementId: str
       setReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [configured, measurementId]);
+  }, [configured]);
 
   function choose(next: Exclude<Consent, null>) {
     try {
@@ -67,7 +65,7 @@ export default function PrivacyAnalytics({ measurementId }: { measurementId: str
     } catch {
       // Honor the choice for this page even if the browser blocks persistence.
     }
-    if (next === "allow" && window.navigator.doNotTrack !== "1") prepareGoogleTag(measurementId);
+    if (next === "allow" && window.navigator.doNotTrack !== "1") prepareGoogleTagManager();
     setConsent(next);
     setOpen(false);
     // A loaded analytics script cannot be reliably unloaded. Reload after
@@ -85,16 +83,9 @@ export default function PrivacyAnalytics({ measurementId }: { measurementId: str
     <>
       {consent === "allow" && window.navigator.doNotTrack !== "1" && (
         <Script
-          key={measurementId}
-          src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
+          key={GTM_CONTAINER_ID}
+          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}
           strategy="afterInteractive"
-          onReady={() => {
-            window.gtag?.("event", "page_view", {
-              page_path: window.location.pathname,
-              page_location: `${window.location.origin}${window.location.pathname}`,
-              page_title: document.title,
-            });
-          }}
         />
       )}
       {open ? (
