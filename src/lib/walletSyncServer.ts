@@ -1,4 +1,4 @@
-import { receiptEvidence } from "./walletReceipt";
+import { receiptEvidence, walletSwapCosts } from "./walletReceipt";
 import { randomBytes } from "node:crypto";
 import bs58 from "bs58";
 import nacl from "tweetnacl";
@@ -344,7 +344,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   let unclassifiedTransactions = 0;
 
   usable.forEach((signature: { signature: string; blockTime?: number }, signatureIndex: number) => {
-    const tx = byId.get(signatureIndex + 10) as { slot?: number; meta?: { logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
+    const tx = byId.get(signatureIndex + 10) as { slot?: number; meta?: { innerInstructions?: { instructions: Parameters<typeof receiptEvidence>[1] }[]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
     if (!tx?.meta) return;
     const keys = tx.transaction?.message?.accountKeys || [];
     const ownerIndex = keys.findIndex((key) => (typeof key === "string" ? key : key.pubkey) === link.address);
@@ -355,8 +355,9 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     const after = ownedTokenMap(tx.meta.postTokenBalances, link.address);
     const tokenChanges = [...new Set([...before.keys(), ...after.keys()])].map((mint) => ({ mint, change: (after.get(mint) || 0) - (before.get(mint) || 0) })).filter((item) => Math.abs(item.change) > 0.000000001);
     const wrappedSolChange = tokenChanges.find((item) => item.mint === WRAPPED_SOL_MINT)?.change;
-    const quoteChange = typeof wrappedSolChange === "number" && Math.abs(wrappedSolChange) > 0.000000001 ? wrappedSolChange : solChange + feeSol;
-    const effectiveSolChange = typeof wrappedSolChange === "number" && Math.abs(wrappedSolChange) > 0.000000001 ? wrappedSolChange - feeSol : solChange;
+    const costs = walletSwapCosts(link.address, tx.transaction?.message?.instructions ?? [],
+      tx.meta.innerInstructions?.flatMap(group => group.instructions) ?? [], feeSol, solChange, wrappedSolChange);
+    const { quoteChange, effectiveSolChange } = costs;
     const tradedTokens = tokenChanges.filter((item) => item.mint !== WRAPPED_SOL_MINT);
     const blockTime = new Date((signature.blockTime || Math.floor(Date.now() / 1000)) * 1000).toISOString();
     let transactionHasSwap = false;
@@ -367,7 +368,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
         : token.change > 0 && quoteChange < 0 ? "buy" : token.change < 0 && quoteChange > 0 ? "sell" : "unknown";
       transactionHasSwap ||= direction === "buy" || direction === "sell";
       transactionHasTransfer ||= direction === "transfer";
-      events.push({ signature: signature.signature, event_index: eventIndex, block_time: blockTime, mint: token.mint, direction, sol_change: direction === "buy" || direction === "sell" ? effectiveSolChange : solChange, token_change: token.change, fee_sol: feeSol, source: "rpc", raw: { classification: direction, balanceBefore: before.get(token.mint) ?? 0, balanceAfter: after.get(token.mint) ?? 0, slot: tx.slot ?? 0, usedWrappedSol: typeof wrappedSolChange === "number" } });
+      events.push({ signature: signature.signature, event_index: eventIndex, block_time: blockTime, mint: token.mint, direction, sol_change: direction === "buy" || direction === "sell" ? effectiveSolChange : solChange, token_change: token.change, fee_sol: direction === "buy" || direction === "sell" ? costs.feeSol : feeSol, source: "rpc", raw: { tipSol: costs.tipSol, unknownOutgoing: costs.unknownOutgoing, classification: direction, balanceBefore: before.get(token.mint) ?? 0, balanceAfter: after.get(token.mint) ?? 0, slot: tx.slot ?? 0, usedWrappedSol: typeof wrappedSolChange === "number" } });
     });
     if (transactionHasSwap) swapTransactions += 1;
     else if (transactionHasTransfer || (evidence === "native-transfer" && !tradedTokens.length)) transferTransactions += 1;
