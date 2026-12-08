@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinAvatar } from "./CoinAvatar";
 import { useDisplayCurrency } from "../lib/useDisplayCurrency";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -330,7 +331,7 @@ export default function DashboardView({
                           ? "bg-rose-500/10 text-rose-600"
                           : "bg-[#f1f1ef] text-[#787774]"
                     }`}>
-                      {(trade.symbol || trade.name || "?").slice(0, 2).toUpperCase()}
+                      <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-semibold text-[#37352f] group-hover:text-[#2383e2]">

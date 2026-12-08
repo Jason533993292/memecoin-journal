@@ -13,6 +13,16 @@ export async function POST(request: Request) {
   const parsed = await readBoundedJson(request, 500);
   const linkId = "data" in parsed && parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) && "linkId" in parsed.data && typeof parsed.data.linkId === "string" ? parsed.data.linkId : "";
   const mode = "data" in parsed && parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) && "mode" in parsed.data && parsed.data.mode === "rescan" ? "rescan" : "incremental";
+  const rawSignatures = "data" in parsed && parsed.data && typeof parsed.data === "object" && "signatures" in parsed.data
+    ? parsed.data.signatures : undefined;
+  let signatures: string[] | undefined;
+  if (rawSignatures !== undefined) {
+    if (!Array.isArray(rawSignatures) || rawSignatures.length < 1 || rawSignatures.length > 4 ||
+        !rawSignatures.every(value => typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(value))) {
+      return NextResponse.json({ error: "Enter one to four Solana transaction signatures." }, { status: 400 });
+    }
+    signatures = [...new Set<string>(rawSignatures)];
+  }
   if (!/^[0-9a-f-]{36}$/i.test(linkId)) return NextResponse.json({ error: "Invalid linked wallet." }, { status: 400 });
   try {
     const allowed = await consumeUserRateLimits(user.uid, "wallet-sync", [{ key: "minute", limit: 5, durationMs: 60_000 }, { key: "day", limit: 100, durationMs: 86_400_000 }]);
@@ -28,7 +38,7 @@ export async function POST(request: Request) {
     try {
       let result;
       try {
-        result = await syncWalletLink(user.uid, linkId, mode);
+        result = await syncWalletLink(user.uid, linkId, mode, signatures);
       } catch (error) {
         await client.rpc("record_wallet_sync", { p_failed: true, p_unsupported: 0 });
         throw error;
