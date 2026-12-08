@@ -35,6 +35,7 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<ReviewCandidate | null>(null);
+  const [backfillId, setBackfillId] = useState("");
   const [autoLinkId, setAutoLinkId] = useState("");
   const [scanReports, setScanReports] = useState<Record<string, string>>({});
   const savedButton = useRef<HTMLButtonElement>(null);
@@ -115,7 +116,9 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
       const transfers = Number(result.transferTransactions) || 0;
       const unclassified = Number(result.unclassifiedTransactions) || 0;
       const detail = [`${checked} checked`, `${swaps} swap${swaps === 1 ? "" : "s"} detected`, `${transfers} transfer${transfers === 1 ? "" : "s"}`, `${unclassified} need${unclassified === 1 ? "s" : ""} review or ${unclassified === 1 ? "is" : "are"} unsupported`, failed ? `${failed} failed on-chain attempt${failed === 1 ? "" : "s"} skipped` : ""].filter(Boolean).join(" · ") + ".";
-      const more = result.hasMore ? " More activity is waiting. Press Sync wallet again to continue." : "";
+      if (!signatures && mode === "incremental") setBackfillId(result.hasMore && !result.incomplete ? link.id : "");
+      const more = result.hasMore && !signatures && mode === "incremental" && !result.incomplete
+        ? " Loading the next batch in 15 seconds while Wallets is open." : result.hasMore ? " More activity is waiting. Press Sync wallet again to continue." : "";
       const times = [result.firstCheckedAt, result.lastCheckedAt].filter((time): time is number => typeof time === "number").sort((a,b) => a-b);
       const coverage = times.length ? " Checked " + times.map(time => new Date(time * 1000).toLocaleString()).join(" – ") + "." : "";
       setScanReports(previous => ({ ...previous, [link.id]: detail + coverage + more + (result.incomplete ? " Some receipts are still pending." : "") }));
@@ -123,19 +126,27 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
       else if (checked > 0 && swaps === 0 && transfers === 0) showToast("No supported trades found", "info", `${detail} These were successful on-chain transactions, but none contained a swap or transfer this tracker can safely identify. No journal trades were created.${result.rescan ? " Repair finished; repeating it will not change these transactions until parser support improves." : " You can use Repair history after a parser update."}${more}`);
       else showToast(signatures ? "Receipts checked" : result.rescan ? "History repaired" : result.incremental ? "Wallet synced" : "First sync complete", "success", `${detail}${more}`);
     } catch (error) {
+      setBackfillId("");
       setAutoLinkId("");
       showToast("Wallet sync failed", "error", error instanceof Error ? error.message : "Try again shortly.");
     } finally { setBusyId(null); }
   }, [user, showToast]);
 
   useEffect(() => {
-    const link = links.find(item => item.id === autoLinkId);
+    const link = links.find(item => item.id === backfillId);
     if (!link || busyId || reviewing) return;
+    const timer = window.setTimeout(() => void sync(link), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [links, backfillId, busyId, reviewing, sync]);
+
+  useEffect(() => {
+    const link = links.find(item => item.id === autoLinkId);
+    if (!link || busyId || reviewing || backfillId) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void sync(link);
     }, 120_000);
     return () => window.clearInterval(timer);
-  }, [links, autoLinkId, busyId, reviewing, sync]);
+  }, [links, autoLinkId, backfillId, busyId, reviewing, sync]);
 
   const unlink = async (link: WalletLink) => {
     if (!user || !window.confirm(`Unlink ${link.label}? Its pending review events will also be removed.`)) return;
@@ -288,6 +299,7 @@ ${pricingNotes.join("\n")}`.trim(),
               <label className="block">Older transaction signatures<textarea name="signatures" required rows={3} placeholder="Buy and sell signatures, up to four" className="mt-1 w-full rounded border p-1" /></label>
               <button disabled={busyId === link.id} type="submit" className="font-semibold underline">Import by signature</button>
             </form></div></details>{!link.verified_at && <button type="button" onClick={() => void verify(link)} disabled={busyId === link.id} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:opacity-50"><ShieldCheck size={12}/>Verify ownership</button>}<button type="button" onClick={() => void unlink(link)} disabled={busyId === link.id} aria-label={`Unlink ${link.label}`} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={13}/></button></div>
+          {backfillId === link.id && <button type="button" disabled={busyId === link.id} onClick={() => setBackfillId("")} className="text-xs underline">Pause history import</button>}
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={autoLinkId === link.id} onChange={e => setAutoLinkId(e.target.checked ? link.id : "")} />Auto-sync every 2 minutes while viewing Wallets</label>
         </article>)}
       </div>}

@@ -8,7 +8,7 @@ function rows(count: number, failedEvery = 0): SignatureRow[] {
 }
 
 test("an incremental sync takes the OLDEST batch so the cursor never skips activity", () => {
-  const window = planSignatureWindow(rows(120), { incrementalWithCursor: true });
+  const window = planSignatureWindow(rows(120), { oldestFirst: true });
   assert.equal(window.ordered.length, 50);
   assert.equal(window.ordered[0].signature, "s1");
   assert.equal(window.ordered[49].signature, "s50");
@@ -21,10 +21,10 @@ test("an incremental sync takes the OLDEST batch so the cursor never skips activ
 test("repeated incremental syncs eventually process every transaction exactly once", () => {
   const all = rows(130);
   const seen: string[] = [];
-  let cursor = "s0";
+  let cursor: string | null = null;
   for (let round = 0; round < 5; round += 1) {
-    const newer = all.filter((row) => Number(row.signature!.slice(1)) > Number(cursor.slice(1)));
-    const window = planSignatureWindow(newer, { incrementalWithCursor: true });
+    const newer = all.filter((row) => Number(row.signature!.slice(1)) > Number(cursor?.slice(1) ?? 0));
+    const window = planSignatureWindow(newer, { oldestFirst: true });
     if (!window.ordered.length) break;
     seen.push(...window.ordered.map((entry) => entry.signature));
     cursor = nextSyncCursor({ previousCursor: cursor, mode: "incremental", window, usableCount: window.ordered.length })!;
@@ -35,15 +35,15 @@ test("repeated incremental syncs eventually process every transaction exactly on
 
 test("failed transactions are counted but never processed, and trailing failures move the cursor", () => {
   const input: SignatureRow[] = [{ signature: "s5", err: {} }, { signature: "s4", err: {} }, { signature: "s3" }, { signature: "s2", err: {} }];
-  const window = planSignatureWindow(input, { incrementalWithCursor: true });
+  const window = planSignatureWindow(input, { oldestFirst: true });
   assert.deepEqual(window.ordered.map((entry) => entry.signature), ["s3"]);
   assert.equal(window.failedTransactions, 3);
   assert.equal(window.windowEnd, "s5");
   assert.equal(window.hasMore, false);
 });
 
-test("a first sync looks only at the newest successful transactions and does not backfill", () => {
-  const window = planSignatureWindow(rows(200), { incrementalWithCursor: false });
+test("repair looks only at the newest successful transactions and does not backfill", () => {
+  const window = planSignatureWindow(rows(200), { oldestFirst: false });
   assert.equal(window.ordered.length, 50);
   assert.equal(window.ordered[0].signature, "s151");
   assert.equal(window.ordered[49].signature, "s200");
@@ -52,12 +52,12 @@ test("a first sync looks only at the newest successful transactions and does not
 });
 
 test("when the provider drops a transaction the cursor stops before it", () => {
-  const window = planSignatureWindow(rows(10), { incrementalWithCursor: true });
+  const window = planSignatureWindow(rows(10), { oldestFirst: true });
   assert.equal(nextSyncCursor({ previousCursor: "s0", mode: "incremental", window, usableCount: 4 }), "s4");
 });
 
 test("a rescan never moves an existing cursor", () => {
-  const window = planSignatureWindow(rows(10), { incrementalWithCursor: false });
+  const window = planSignatureWindow(rows(10), { oldestFirst: false });
   assert.equal(nextSyncCursor({ previousCursor: "s3", mode: "rescan", window, usableCount: window.ordered.length }), "s3");
-  assert.equal(nextSyncCursor({ previousCursor: null, mode: "rescan", window, usableCount: window.ordered.length }), "s10");
+  assert.equal(nextSyncCursor({ previousCursor: null, mode: "rescan", window, usableCount: window.ordered.length }), null);
 });

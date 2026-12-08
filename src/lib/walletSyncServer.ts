@@ -65,7 +65,7 @@ async function rpc(body: unknown, isUsable: (payload: unknown) => boolean = usab
   throw new Error("Solana data providers are temporarily unavailable. Wait a moment or configure a private RPC provider.");
 }
 
-async function indexedSignatureWindow(address: string, cursor: string): Promise<SignatureWindow | null> {
+async function indexedSignatureWindow(address: string, cursor: string | null): Promise<SignatureWindow | null> {
   if (!HELIUS_RPC_URL) return null;
   try {
     const response = await fetch(HELIUS_RPC_URL, {
@@ -81,7 +81,7 @@ async function indexedSignatureWindow(address: string, cursor: string): Promise<
           sortOrder: "asc",
           filters: {
             status: "succeeded",
-            signature: { gt: cursor },
+            ...(cursor ? { signature: { gt: cursor } } : {}),
             tokenAccounts: "all",
           },
         }],
@@ -160,7 +160,7 @@ async function assertLikelyWalletAddress(address: string) {
 
 async function successfulSignatures(address: string, cursor: string | null, mode: "incremental" | "rescan") {
   const incrementalWithCursor = Boolean(cursor) && mode === "incremental";
-  if (incrementalWithCursor && cursor) {
+  if (mode === "incremental") {
     const indexed = await indexedSignatureWindow(address, cursor);
     if (indexed) return indexed;
   }
@@ -171,7 +171,7 @@ async function successfulSignatures(address: string, cursor: string | null, mode
 
   // Active wallets can have a full page of failed attempts, so keep paging. An incremental sync
   // pages until it reaches the saved cursor so the batch can be taken oldest-first without gaps.
-  // A first sync or rescan only needs the newest successful transactions.
+  // A new link starts at the oldest available receipt. Only repair uses the recent window.
   for (let page = 0; page < SIGNATURE_PAGE_LIMIT; page += 1) {
     const options: Record<string, unknown> = { limit: 100 };
     if (incrementalWithCursor && cursor) options.until = cursor;
@@ -184,18 +184,18 @@ async function successfulSignatures(address: string, cursor: string | null, mode
       if (!row.err) successfulSeen += 1;
     }
     if (pageRows.length < 100) break;
-    if (!incrementalWithCursor && successfulSeen >= 50) break;
+    if (mode === "rescan" && successfulSeen >= SYNC_BATCH_LIMIT) break;
     before = pageRows.at(-1)?.signature;
     if (!before) break;
     if (page === SIGNATURE_PAGE_LIMIT - 1) pageLimitHit = true;
     else await wait(SIGNATURE_PAGE_DELAY_MS);
   }
 
-  if (incrementalWithCursor && pageLimitHit) {
+  if (mode === "incremental" && pageLimitHit) {
     throw new Error("More than 3,000 new wallet transactions are waiting. The sync stopped without advancing its cursor so older activity is not skipped. Use an indexed wallet-history provider before continuing.");
   }
 
-  return planSignatureWindow(rows, { incrementalWithCursor });
+  return planSignatureWindow(rows, { oldestFirst: mode === "incremental" });
 }
 
 function tokenAmount(balance: RpcTokenBalance) {
