@@ -299,7 +299,8 @@ export async function listWalletEvents(userId: string, links = listWalletLinks(u
     const { data, error } = await admin().from("wallet_events")
       .select("id,wallet_link_id,signature,event_index,block_time,mint,direction,sol_change,token_change,fee_sol,status,source,raw,created_at,wallet_links(label,address)")
       .eq("user_id", userId).eq("wallet_link_id", link.id).in("status", ["needs_review", "ignored"])
-      .order("block_time", { ascending: false }).order("id").limit(501);
+      // A newly imported historical receipt belongs in the inbox even on a busy wallet.
+      .order("created_at", { ascending: false }).order("block_time", { ascending: false }).order("id").limit(501);
     if (error) throw new Error(error.message);
     return data ?? [];
   }));
@@ -322,11 +323,13 @@ async function ownedLink(userId: string, linkId: string): Promise<WalletLinkRow>
   return data as WalletLinkRow;
 }
 
-export async function syncWalletLink(userId: string, linkId: string, mode: "incremental" | "rescan" = "incremental") {
+export async function syncWalletLink(userId: string, linkId: string, mode: "incremental" | "rescan" = "incremental", requested?: string[]) {
   const link = await ownedLink(userId, linkId);
   await assertLikelyWalletAddress(link.address);
   const cursor = link.last_synced_signature;
-  const window = await successfulSignatures(link.address, cursor, mode);
+  const window: SignatureWindow = requested
+    ? { ordered: requested.map(signature => ({ signature })), windowEnd: null, failedTransactions: 0, hasMore: false }
+    : await successfulSignatures(link.address, cursor, mode);
   const { failedTransactions } = window;
   const signatures = window.ordered;
   const { transactions: byId } = await fetchTransactions(signatures);
@@ -335,6 +338,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   // transaction is saved and the cursor stops there, so the next update retries the gap.
   const firstMissing = signatures.findIndex((_, index) => !byId.has(index + 10));
   const usableCount = firstMissing === -1 ? signatures.length : firstMissing;
+  if (requested && firstMissing !== -1) throw new Error("One or more receipts are unavailable. No transactions were imported.");
   if (firstMissing === 0) throw new Error("The provider did not return the transactions. Nothing was saved and the sync cursor was not advanced. Try again shortly.");
   const usable = signatures.slice(0, usableCount);
   const incomplete = usableCount < signatures.length;
@@ -344,10 +348,12 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   let unclassifiedTransactions = 0;
 
   usable.forEach((signature: { signature: string; blockTime?: number }, signatureIndex: number) => {
-    const tx = byId.get(signatureIndex + 10) as { slot?: number; meta?: { innerInstructions?: { instructions: Parameters<typeof receiptEvidence>[1] }[]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
+    const tx = byId.get(signatureIndex + 10) as { blockTime?: number; slot?: number; meta?: { err?: unknown; innerInstructions?: { instructions: Parameters<typeof receiptEvidence>[1] }[]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { signatures?: string[]; message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
     if (!tx?.meta) return;
     const keys = tx.transaction?.message?.accountKeys || [];
     const ownerIndex = keys.findIndex((key) => (typeof key === "string" ? key : key.pubkey) === link.address);
+    if (requested && (tx.transaction?.signatures?.[0] !== signature.signature || tx.meta.err !== null ||
+        ownerIndex < 0 || !tx.blockTime)) throw new Error("Each signature must be a successful, dated transaction involving this wallet.");
     const feeSol = ownerIndex === 0 ? (tx.meta.fee || 0) / 1e9 : 0;
     const solChange = ownerIndex >= 0 ? ((tx.meta.postBalances?.[ownerIndex] || 0) - (tx.meta.preBalances?.[ownerIndex] || 0)) / 1e9 : 0;
     const evidence = receiptEvidence(tx.meta.logMessages ?? [], tx.transaction?.message?.instructions ?? [], link.address);
@@ -359,7 +365,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
       tx.meta.innerInstructions?.flatMap(group => group.instructions) ?? [], feeSol, solChange, wrappedSolChange);
     const { quoteChange, effectiveSolChange } = costs;
     const tradedTokens = tokenChanges.filter((item) => item.mint !== WRAPPED_SOL_MINT);
-    const blockTime = new Date((signature.blockTime || Math.floor(Date.now() / 1000)) * 1000).toISOString();
+    const blockTime = new Date((signature.blockTime || tx.blockTime || Math.floor(Date.now() / 1000)) * 1000).toISOString();
     let transactionHasSwap = false;
     let transactionHasTransfer = false;
     tradedTokens.forEach((token, eventIndex) => {
@@ -416,9 +422,11 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     if (error) throw new Error(error.message);
   }
 
-  const nextCursor = nextSyncCursor({ previousCursor: cursor, mode, window, usableCount });
-  const { error: updateError } = await admin().from("wallet_links").update({ last_synced_signature: nextCursor, last_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", link.id);
-  if (updateError) throw new Error(updateError.message);
+  const nextCursor = requested ? cursor : nextSyncCursor({ previousCursor: cursor, mode, window, usableCount });
+  if (!requested) {
+    const { error: updateError } = await admin().from("wallet_links").update({ last_synced_signature: nextCursor, last_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", link.id);
+    if (updateError) throw new Error(updateError.message);
+  }
   return {
     checkedTransactions: usable.length,
     firstCheckedAt: usable.find(row => row.blockTime)?.blockTime ?? null,

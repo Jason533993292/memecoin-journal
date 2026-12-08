@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinAvatar } from "./CoinAvatar";
 import { useState, useEffect, useRef } from "react";
 import {
   Search,
@@ -214,7 +215,7 @@ export default function CommandPaletteModal({
                 >
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-[10px] font-bold">
-                      {trade.symbol?.substring(0, 1)}
+                      <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                     </span>
                     <span className="font-semibold text-[#37352f]">{trade.name}</span>
                     <span className="text-[#9b9a97]">${trade.symbol}</span>

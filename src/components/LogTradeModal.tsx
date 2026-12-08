@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinAvatar } from "./CoinAvatar";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { db } from "../lib/firebase";
 import { collection, addDoc, getDocs, Timestamp } from "firebase/firestore";
@@ -758,7 +759,7 @@ export default function LogTradeModal({
               <div className="p-3 bg-[#f7f6f3] border border-[#e9e9e7] rounded-lg flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center font-bold text-emerald-600 text-xs shrink-0">
-                    {tokenData.symbol.substring(0, 2).toUpperCase()}
+                    <CoinAvatar mint={ca} symbol={tokenData.symbol} imageUrl={tokenData.imageUrl} />
                   </div>
                   <div>
                     <div className="font-semibold text-[#37352f] text-xs sm:text-sm">

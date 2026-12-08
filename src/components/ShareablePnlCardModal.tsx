@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
+import { coinImageUrl } from "./CoinAvatar";
 import { useState, useRef, useEffect } from "react";
 import { Trade } from "../lib/types";
 import {
@@ -135,7 +136,10 @@ export default function ShareablePnlCardModal({
   const [customTokenLogo, setCustomTokenLogo] = useState<string | null>(null);
   const [loadedBackgroundSrc, setLoadedBackgroundSrc] = useState<string | null>(null);
   const [tokenLogo, setTokenLogo] = useState<{ tradeId: string; url: string } | null>(null);
-  const tokenLogoUrl = customTokenLogo || (trade && tokenLogo?.tradeId === trade.id ? tokenLogo.url : null);
+  const [failedLogos, setFailedLogos] = useState<string[]>([]);
+  const preferredLogo = customTokenLogo || (trade && tokenLogo?.tradeId === trade.id ? tokenLogo.url : null);
+  const tokenLogoUrl = [preferredLogo, coinImageUrl(trade?.ca)].find(url => url && !failedLogos.includes(url));
+
   const [cyberFx] = useState(true);
   const traderHandleStorageKey = user ? "memecoin_journal_" + user.uid + "_trader_handle" : "trader_handle";
   const traderHandle = useLocalStorageValue(traderHandleStorageKey) || "";
@@ -837,6 +841,7 @@ ${traderHandle.trim() ? `Traded by ${traderHandle.trim()}\n` : ""}#Solana #MemeC
                   {tokenLogoUrl ? (
                     <img
                       src={tokenLogoUrl}
+                      onError={() => setFailedLogos(previous => [...previous, tokenLogoUrl!])}
                       alt={tokenSymbol}
                       className={`${layout === "performance" ? "h-12 w-12 sm:h-16 sm:w-16" : "h-10 w-10"} shrink-0 rounded-2xl border-2 object-cover shadow-lg`}
                       style={{ borderColor: resultAccentColor }}

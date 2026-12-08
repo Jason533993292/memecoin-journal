@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinAvatar } from "./CoinAvatar";
 import { ResearchItem, Trade } from "../lib/types";
 import { formatUsd, formatSol, getTradeTimestamp } from "../lib/utils";
 import {
@@ -160,7 +161,7 @@ export default function TradeDetailDrawer({
             <div className="p-3.5 px-5 border-b border-[#f1f1ef] flex items-center justify-between bg-[#fbfbfa]">
               <div className="flex items-center gap-2.5">
                 <span className="w-8 h-8 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xs font-bold text-neutral-700 shadow-2xs">
-                  {trade.symbol?.substring(0, 2).toUpperCase()}
+                  <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                 </span>
                 <div>
                   <h2 className="text-sm font-bold text-[#37352f] flex items-center gap-1.5 leading-tight">

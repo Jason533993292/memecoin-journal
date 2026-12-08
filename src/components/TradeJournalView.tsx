@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinAvatar } from "./CoinAvatar";
 import { useTradeFilter } from "../lib/useTradeFilter";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { Trade } from "../lib/types";
@@ -658,7 +659,7 @@ export default function TradeJournalView({
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <span className="w-7 h-7 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xs font-bold text-neutral-700">
-                        {trade.symbol?.substring(0, 1)}
+                        <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                       </span>
                       <div>
                         <h3 className="font-bold text-xs text-[#37352f] group-hover:text-[#2383e2] transition-colors">
@@ -835,7 +836,7 @@ export default function TradeJournalView({
                       <td className="notion-table-td font-semibold text-[#37352f]">
                         <div className="flex items-center gap-1.5">
                           <span className="w-5 h-5 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-[10px] font-bold text-neutral-700">
-                            {trade.symbol?.substring(0, 1)}
+                            <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                           </span>
                           <span className="group-hover:text-[#2383e2] transition-colors whitespace-nowrap">
                             {trade.name || trade.symbol}
