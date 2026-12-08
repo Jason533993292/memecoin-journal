@@ -22,19 +22,19 @@ export type SignatureWindow = {
  * keeps the cursor contiguous: advancing it never skips activity between the old cursor and
  * the new one, even when more than SYNC_BATCH_LIMIT transactions arrived since the last sync.
  *
- * A first sync or a manual rescan inspects only the newest transactions and does not backfill
+ * A manual rescan inspects only the newest transactions and does not backfill
  * older history.
  */
 export function planSignatureWindow(
   rowsNewestFirst: SignatureRow[],
-  options: { incrementalWithCursor: boolean; limit?: number },
+  options: { oldestFirst: boolean; limit?: number },
 ): SignatureWindow {
   const limit = options.limit ?? SYNC_BATCH_LIMIT;
   const rows = rowsNewestFirst.filter((row): row is SignatureRow & { signature: string } => Boolean(row.signature));
   const ordered: SignatureEntry[] = [];
   let failedTransactions = 0;
 
-  if (options.incrementalWithCursor) {
+  if (options.oldestFirst) {
     const oldestFirst = [...rows].reverse();
     let consumed = 0;
     for (const row of oldestFirst) {
@@ -73,7 +73,7 @@ export function nextSyncCursor(input: {
   usableCount: number;
 }) {
   // A rescan repairs history; it must not move an existing cursor.
-  if (input.mode === "rescan" && input.previousCursor) return input.previousCursor;
+  if (input.mode === "rescan") return input.previousCursor;
   const truncated = input.usableCount < input.window.ordered.length;
   const advanceTo = truncated ? input.window.ordered[input.usableCount - 1]?.signature : input.window.windowEnd ?? input.window.ordered.at(-1)?.signature;
   return advanceTo || input.previousCursor;
