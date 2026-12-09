@@ -19,17 +19,20 @@ function Section({ id, title, children }: Readonly<{ id: string; title: string; 
   );
 }
 
-export default function TermsPage() {
+export default async function TermsPage({ searchParams }: { searchParams: Promise<{ embedded?: string | string[] }> }) {
+  // The in-app legal panel loads this page with ?embedded=1. Links back to the app or across to the
+  // other document would load a second copy of the app inside the panel, so they are hidden there.
+  const embedded = (await searchParams).embedded === "1";
   return (
     <main className="legal-page min-h-screen bg-[#fbfbfa] px-5 py-10 text-[#37352f] sm:px-8 sm:py-14">
       <article className="legal-document mx-auto max-w-4xl rounded-2xl border border-[#e9e9e7] bg-white px-6 py-8 shadow-sm sm:px-10 sm:py-12">
-        <nav aria-label="Legal navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {!embedded && <nav aria-label="Legal navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <Link href="/" className="font-medium text-[#0b63b6] hover:underline">Memecoin Journal</Link>
           <span aria-hidden="true" className="text-[#9b9a97]">/</span>
           <Link href="/privacy" className="text-[#696864] hover:text-[#0b63b6] hover:underline">Privacy Notice</Link>
-        </nav>
+        </nav>}
 
-        <header className="mt-8 max-w-3xl">
+        <header className={embedded ? "max-w-3xl" : "mt-8 max-w-3xl"}>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0b63b6]">Legal</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Terms of Use</h1>
           <p className="mt-4 text-base leading-7 text-[#5a5957]">
@@ -119,7 +122,7 @@ export default function TermsPage() {
 
         <footer className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e9e7] pt-6 text-xs text-[#696864]">
           <span>© {new Date().getFullYear()} Philippe.A · Memecoin Journal</span>
-          <Link href="/privacy" className="font-medium text-[#0b63b6] hover:underline">Read the Privacy Notice</Link>
+          {!embedded && <Link href="/privacy" className="font-medium text-[#0b63b6] hover:underline">Read the Privacy Notice</Link>}
           <CommunityLinks />
         </footer>
       </article>

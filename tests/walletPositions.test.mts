@@ -118,3 +118,16 @@ test("same-slot buy precedes its partial exit even when the sell signature sorts
   assert.equal(positions[0].status, "closed");
   assert.deepEqual(positions[0].signatures, [first.signature, second.signature, last.signature]);
 });
+
+test("only balance-linked receipts explain an incomplete position", () => {
+  const deposit = event({ direction: "transfer", block_time: "2026-11-01T10:00:00Z", token_change: 10 });
+  const exit = sell("2026-11-01T11:00:00Z", 2, 10);
+  const [transferred] = buildWalletPositions([deposit, exit]);
+  assert.equal(transferred.historyReason, "transfer_in");
+  assert.equal(transferred.status, "exit_only");
+  assert.deepEqual(transferred.eventIds, [exit.id]);
+  const [unsupported] = buildWalletPositions([{ ...deposit, direction: "unknown" }, exit]);
+  assert.equal(unsupported.historyReason, "unsupported");
+  const [unexplained] = buildWalletPositions([deposit, { ...exit, raw: { balanceBefore: 12, balanceAfter: 2 } }]);
+  assert.equal(unexplained.historyReason, undefined);
+});

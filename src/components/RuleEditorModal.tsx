@@ -49,7 +49,7 @@ export default function RuleEditorModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
       <div className="bg-white border border-[#e9e9e7] rounded-xl p-6 w-full max-w-lg shadow-xl relative my-8 text-[#37352f]">
-        <button
+        <button aria-label="Close rule editor"
           onClick={onClose}
           className="absolute top-4 right-4 text-[#9b9a97] hover:text-[#37352f] transition-colors p-1 rounded-md hover:bg-[#f1f1ef]"
         >
@@ -84,7 +84,7 @@ export default function RuleEditorModal({
                     }}
                     className="flex-1 bg-[#fbfbfa] border border-[#e3e2de] rounded-md px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2]"
                   />
-                  <button
+                  <button aria-label="Remove risk rule"
                     type="button"
                     onClick={() => setRiskList(riskList.filter((_, i) => i !== index))}
                     className="text-[#9b9a97] hover:text-rose-600 p-1.5 rounded transition-colors"
@@ -153,7 +153,7 @@ export default function RuleEditorModal({
                     }}
                     className="flex-1 bg-[#fbfbfa] border border-[#e3e2de] rounded-md px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2]"
                   />
-                  <button
+                  <button aria-label="Remove plan rule"
                     type="button"
                     onClick={() => setPlanList(planList.filter((_, i) => i !== index))}
                     className="text-[#9b9a97] hover:text-rose-600 p-1.5 rounded transition-colors"

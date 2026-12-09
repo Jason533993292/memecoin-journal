@@ -63,7 +63,7 @@ export default function GoalEditorModal({
         onClick={(e) => e.stopPropagation()}
         className="bg-white border border-[#e9e9e7] rounded-2xl p-6 w-full max-w-md shadow-xl relative text-[#37352f]"
       >
-        <button
+        <button aria-label="Close goal editor"
           onClick={onClose}
           className="absolute top-4 right-4 text-[#9b9a97] hover:text-[#37352f] transition-colors p-1 rounded-md hover:bg-[#f1f1ef]"
         >

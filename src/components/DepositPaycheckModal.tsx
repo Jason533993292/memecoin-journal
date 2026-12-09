@@ -86,7 +86,7 @@ export default function DepositPaycheckModal({
         aria-labelledby="wallet-transaction-title"
         className="bg-white border border-[#e9e9e7] rounded-xl p-6 w-full max-w-md shadow-xl relative text-[#37352f]"
       >
-        <button
+        <button aria-label="Close"
           onClick={() => {
             onClose();
           }}

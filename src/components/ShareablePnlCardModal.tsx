@@ -594,7 +594,7 @@ ${traderHandle.trim() ? `Traded by ${traderHandle.trim()}\n` : ""}#Solana #MemeC
         className="pnl-share-modal border rounded-2xl p-4 sm:p-5 w-full max-w-2xl shadow-2xl relative space-y-3.5 my-auto animate-in zoom-in-95 duration-150"
       >
         {/* Close Button */}
-        <button
+        <button aria-label="Close share card"
           onClick={onClose}
           className="absolute top-3.5 right-3.5 text-neutral-400 hover:text-white p-1.5 rounded-lg hover:bg-neutral-800 transition-colors z-20 cursor-pointer"
         >

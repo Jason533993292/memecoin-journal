@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import LegalModal from "./LegalModal";
 
 const CONSENT_KEY = "memecoin_journal_analytics_consent_v1";
 const GTM_CONTAINER_ID = "GTM-KQ7PW65P";
@@ -38,6 +39,7 @@ export default function PrivacyAnalytics() {
   const [consent, setConsent] = useState<Consent>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
+  const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
 
   useEffect(() => {
     if (!configured) return;
@@ -88,7 +90,10 @@ export default function PrivacyAnalytics() {
           strategy="afterInteractive"
         />
       )}
-      {open ? (
+      {/* The notice opens in the same panel the app uses elsewhere, so there is always a way back.
+          The banner and button hide while it is open so they cannot sit on top of it. */}
+      <LegalModal kind={legal} onClose={() => setLegal(null)} onChange={setLegal} />
+      {legal !== null ? null : open ? (
         <aside
           aria-label="Optional visitor analytics choice"
           className="fixed bottom-4 right-4 z-[140] w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl"
@@ -112,9 +117,9 @@ export default function PrivacyAnalytics() {
             >
               No thanks
             </button>
-            <a href="/privacy" className="self-center px-1 text-xs text-[var(--ui-accent)] underline">
+            <button type="button" onClick={() => setLegal("privacy")} className="self-center px-1 text-xs text-[var(--ui-accent)] underline">
               Privacy notice
-            </a>
+            </button>
           </div>
         </aside>
       ) : (
@@ -122,7 +127,7 @@ export default function PrivacyAnalytics() {
           type="button"
           onClick={() => setOpen(true)}
           className="fixed bottom-3 right-3 z-[139] rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--ui-muted)] shadow-sm hover:text-[var(--ui-text)]"
-          aria-label="Change Google Analytics privacy choice"
+          aria-label="Privacy choices: change your Google Analytics choice"
         >
           Privacy choices
         </button>

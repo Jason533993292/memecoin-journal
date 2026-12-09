@@ -371,7 +371,7 @@ export default function EditTradeModal({
         aria-labelledby="edit-trade-title"
         className="bg-white border border-[#e9e9e7] rounded-2xl p-4 sm:p-6 w-full max-w-xl shadow-xl relative my-6 text-[#37352f] max-h-[92vh] overflow-y-auto"
       >
-        <button
+        <button aria-label="Close edit trade"
           onClick={onClose}
           className="absolute top-4 right-4 text-[#9b9a97] hover:text-[#37352f] transition-colors p-1.5 rounded-lg hover:bg-[#f1f1ef]"
         >

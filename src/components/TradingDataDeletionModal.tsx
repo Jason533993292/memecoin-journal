@@ -72,8 +72,8 @@ export default function TradingDataDeletionModal({
         className="w-full max-w-md space-y-5 rounded-2xl border border-rose-200 bg-white p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="flex gap-3">
-            <span className="rounded-xl bg-rose-50 p-2 text-rose-600"><AlertTriangle size={20} /></span>
+          <div className="flex items-start gap-3">
+            <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><AlertTriangle size={20} /></span>
             <div>
               <h2 id="delete-trading-data-title" className="text-lg font-bold text-[#37352f]">Delete all trades and statistics?</h2>
               <p className="mt-1 text-sm leading-6 text-[#676662]">
