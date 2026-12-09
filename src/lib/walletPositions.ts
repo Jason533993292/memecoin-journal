@@ -45,6 +45,7 @@ export type WalletPosition = {
   tokensSold: number;
   remainingTokens: number;
   incompleteHistory: boolean;
+  historyReason?: "transfer_in" | "unsupported";
   lastBalance?: number;
   feesSol: number;
   unknownOutgoing: { destination: string; lamports: number; signature: string }[];
@@ -56,6 +57,17 @@ export type WalletPosition = {
   /** Every event in this position was dismissed. New activity reopens it automatically. */
   dismissed: boolean;
 };
+
+export function walletHistoryWarning(position: WalletPosition) {
+  switch (position.historyReason) {
+    case "transfer_in":
+      return { title: "Transferred-in tokens", detail: "An incoming transfer supplied tokens used in this position. The transfer receipt does not show their original purchase cost, so realized profit is unavailable." };
+    case "unsupported":
+      return { title: "Unsupported wallet activity", detail: "A transaction changed this token balance outside the recognized buys and sells. Unsupported swaps or other balance movements can leave the trade amounts incomplete." };
+    default:
+      return { title: "Incomplete entry history", detail: "The available receipts do not establish the purchase cost. If you have the original buy and sell signatures, import them from Advanced." };
+  }
+}
 
 function isClosed(position: WalletPosition) {
   return position.tokensSold > 0 && position.lastBalance === 0;
@@ -115,14 +127,23 @@ function orderWalletReceipts(events: WalletEventLike[]) {
  */
 export function buildWalletPositions(events: WalletEventLike[], journaledSignatures: ReadonlySet<string> = new Set()): WalletPosition[] {
   const ordered = [...events]
-    .filter((event) => (event.direction === "buy" || event.direction === "sell") && event.mint && !journaledSignatures.has(event.signature))
+    .filter((event) => event.mint && !journaledSignatures.has(event.signature))
     .sort((a, b) => Date.parse(a.block_time) - Date.parse(b.block_time) || (a.raw?.slot ?? 0) - (b.raw?.slot ?? 0) || a.event_index - b.event_index || a.signature.localeCompare(b.signature));
 
   const finished: WalletPosition[] = [];
   const active = new Map<string, { position: WalletPosition; statuses: string[] }>();
 
+  const intervening = new Map<string, WalletEventLike[]>();
   for (const event of orderWalletReceipts(ordered)) {
     const groupKey = `${event.wallet_link_id}:${event.mint}`;
+    if (event.direction === "transfer" || event.direction === "unknown") {
+      const movements = intervening.get(groupKey) ?? [];
+      movements.push(event);
+      intervening.set(groupKey, movements);
+      continue;
+    }
+    const movements = intervening.get(groupKey) ?? [];
+    intervening.delete(groupKey);
     const time = Date.parse(event.block_time);
     const fee = Number(event.fee_sol) || 0;
     const solChange = Number(event.sol_change) || 0;
@@ -158,6 +179,19 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
     const previousBalance = position.lastBalance ?? 0;
     if (event.raw?.balanceBefore !== previousBalance || typeof event.raw?.balanceAfter !== "number") {
       position.incompleteHistory = true;
+      // Attribute a gap only when the intervening receipts connect both known balances.
+      let balance: number | undefined = previousBalance;
+      for (const movement of movements) {
+        if (typeof balance !== "number" || movement.raw?.balanceBefore !== balance) {
+          balance = undefined;
+          break;
+        }
+        balance = movement.raw?.balanceAfter;
+      }
+      if (movements.length && typeof balance === "number" && balance === event.raw?.balanceBefore && balance !== previousBalance) {
+        if (movements.some(m => m.direction === "unknown")) position.historyReason = "unsupported";
+        else if (!position.historyReason && movements.every(m => m.token_change > 0)) position.historyReason = "transfer_in";
+      }
     }
     position.lastBalance = event.raw?.balanceAfter;
     const quoteAmount = event.direction === "buy" ? Math.max(0, -solChange - fee) : Math.max(0, solChange + fee);

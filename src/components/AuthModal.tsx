@@ -182,10 +182,11 @@ export default function AuthModal({
         {/* Email & Password Form */}
         <form onSubmit={handleSubmitEmail} className="space-y-3">
           <div className="space-y-1">
-            <label className="text-[11px] text-neutral-400 font-medium">Email address</label>
+            <label htmlFor="auth-email" className="text-[11px] text-neutral-400 font-medium">Email address</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-2.5" />
               <input
+                id="auth-email"
                 type="email"
                 autoComplete="email"
                 required
@@ -199,7 +200,7 @@ export default function AuthModal({
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] text-neutral-400 font-medium">Password</label>
+              <label htmlFor="auth-password" className="text-[11px] text-neutral-400 font-medium">Password</label>
               {mode === "signin" && (
                 <button type="button" onClick={handlePasswordReset} className="text-[11px] text-[#5ca8eb] hover:underline">
                   Forgot password?
@@ -209,6 +210,7 @@ export default function AuthModal({
             <div className="relative">
               <Key className="w-4 h-4 text-neutral-500 absolute left-3 top-2.5" />
               <input
+                id="auth-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 required

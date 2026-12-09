@@ -19,17 +19,20 @@ function Section({ id, title, children }: Readonly<{ id: string; title: string; 
   );
 }
 
-export default function PrivacyPage() {
+export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ embedded?: string | string[] }> }) {
+  // The in-app legal panel loads this page with ?embedded=1. Links back to the app or across to the
+  // other document would load a second copy of the app inside the panel, so they are hidden there.
+  const embedded = (await searchParams).embedded === "1";
   return (
     <main className="legal-page min-h-screen bg-[#fbfbfa] px-5 py-10 text-[#37352f] sm:px-8 sm:py-14">
       <article className="legal-document mx-auto max-w-4xl rounded-2xl border border-[#e9e9e7] bg-white px-6 py-8 shadow-sm sm:px-10 sm:py-12">
-        <nav aria-label="Legal navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {!embedded && <nav aria-label="Legal navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <Link href="/" className="font-medium text-[#0b63b6] hover:underline">Memecoin Journal</Link>
           <span aria-hidden="true" className="text-[#9b9a97]">/</span>
           <Link href="/terms" className="text-[#696864] hover:text-[#0b63b6] hover:underline">Terms of Use</Link>
-        </nav>
+        </nav>}
 
-        <header className="mt-8 max-w-3xl">
+        <header className={embedded ? "max-w-3xl" : "mt-8 max-w-3xl"}>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0b63b6]">Legal</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Privacy Notice</h1>
           <p className="mt-4 text-base leading-7 text-[#5a5957]">
@@ -95,7 +98,7 @@ export default function PrivacyPage() {
             <p>Your saved trades, research, wallet bookkeeping, paper-capital settings, rules, and goals are stored in the database used by the deployment. Some preferences are intentionally browser-only, including your AI key and provider choice, theme choice, and similar presentation settings. Browser storage is not an encrypted password manager: anyone with access to an unlocked browser profile may be able to read it.</p>
             <h3 className="pt-2 font-semibold text-[#37352f]">Cookies, browser storage, and analytics</h3>
             <p>Optional Google Analytics 4 may be enabled after you choose “Allow Google Analytics” in the site’s privacy-choice prompt. If enabled, it measures site visits and page views. The Google tag is not loaded if you decline or have not made a choice. You can reopen “Privacy choices” at any time. Advertising storage, Google signals, and ad personalization are disabled in this integration.</p>
-            <p>Google Analytics may use first-party analytics cookies and processes browser, device, network, and page-activity data. Google states that Analytics collects IP addresses during transmission but does not log or store them. We do not intentionally send your account email, wallet addresses, journal records, or investing data to Google Analytics. See Google’s <a className="font-medium text-[#0b63b6] hover:underline" href="https://policies.google.com/privacy" rel="noreferrer">Privacy Policy</a> for its handling details.</p>
+            <p>Google Analytics may use first-party analytics cookies and processes browser, device, network, and page-activity data. Google states that Analytics collects IP addresses during transmission but does not log or store them. We do not intentionally send your account email, wallet addresses, journal records, or investing data to Google Analytics. See Google’s <a className="font-medium text-[#0b63b6] hover:underline" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a> for its handling details.</p>
             <p>The app uses browser storage to provide features you choose to use: Firebase sign-in persistence, temporary guest entries, unsent drafts, theme and display preferences, navigation state, and an optional AI provider key that you save. Session storage is used for temporary, tab-scoped state; local storage can remain in your browser profile after you close the tab. Firebase and hosting providers may also process technical data needed to authenticate requests, complete sign-in redirects, maintain security, and deliver the service.</p>
             <p>These storage features are not used by us for advertising or visitor profiling. Clearing browser site data can sign you out and remove guest entries, unsent drafts, saved local preferences, or your locally stored AI key. Account data already synchronized to the journal database is not removed by clearing browser data; use the account deletion controls to delete saved account data.</p>
             <p>Google Analytics is optional and activates only after you allow it. Declining does not affect use of the app. A browser’s “Do Not Track” setting also prevents the tag from loading.</p>
@@ -121,7 +124,7 @@ export default function PrivacyPage() {
           <Section id="rights" title="8. Your privacy rights and complaints">
             <p>Depending on applicable law, you may have rights to access, correct, delete, restrict, object to, or receive a portable copy of your personal data. You can correct journal records in the app, export trades from the Trade Journal, and delete your account from the account menu.</p>
             <p>For other requests, email <a className="font-medium text-[#0b63b6] hover:underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the email associated with your account, describing the request. We may ask for enough information to verify your identity. Where the GDPR applies, we aim to respond within one month unless a lawful extension is needed.</p>
-            <p>If you are in Belgium or the EEA and believe your data-protection rights have not been respected, you may lodge a complaint with the <a className="font-medium text-[#0b63b6] hover:underline" href="https://www.dataprotectionauthority.be/" rel="noreferrer">Belgian Data Protection Authority</a> or your local supervisory authority.</p>
+            <p>If you are in Belgium or the EEA and believe your data-protection rights have not been respected, you may lodge a complaint with the <a className="font-medium text-[#0b63b6] hover:underline" href="https://www.dataprotectionauthority.be/" target="_blank" rel="noreferrer">Belgian Data Protection Authority</a> or your local supervisory authority.</p>
           </Section>
 
           <Section id="security" title="9. Security, children, and changes">
@@ -133,7 +136,7 @@ export default function PrivacyPage() {
 
         <footer className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#e9e9e7] pt-6 text-xs text-[#696864]">
           <span>© {new Date().getFullYear()} Philippe.A · Memecoin Journal</span>
-          <Link href="/terms" className="font-medium text-[#0b63b6] hover:underline">Read the Terms of Use</Link>
+          {!embedded && <Link href="/terms" className="font-medium text-[#0b63b6] hover:underline">Read the Terms of Use</Link>}
           <CommunityLinks />
         </footer>
       </article>
