@@ -36,3 +36,24 @@ test("native tips are counted once and unknown payments are identified for revie
   assert.equal(Math.round(result.feeSol * 1e9), 1205000);
   assert.deepEqual(result.unknownOutgoing, [{ destination: "other", lamports: 100 }]);
 });
+
+test("isolates WSOL fills from funding, side payments and refundable rent", () => {
+  const mint = "So11111111111111111111111111111111111111112";
+  const ata = { program: "spl-associated-token-account", parsed: { type: "createIdempotent", info: {wallet: "owner", account: "wrapped", mint} } };
+  const transfer = (source: string, destination: string, amount: string) => ({
+    program: "spl-token", parsed: { type: "transferChecked", info: { source, destination, mint, tokenAmount: {amount} } },
+  });
+  const create = { program: "system", parsed: { type: "createAccount", info: {source: "owner", newAccount: "wrapped", lamports: 754475} } };
+  const funding = { program: "system", parsed: { type: "transfer", info: {source: "owner", destination: "wrapped", lamports: 90000000} } };
+  const other = { program: "system", parsed: { type: "transfer", info: {source: "owner", destination: "third-party", lamports: 900000} } };
+  const close = { program: "spl-token", parsed: { type: "closeAccount", info: {account: "wrapped", destination: "owner"} } };
+  const buy = walletSwapCosts("owner", [ata, funding, other], [create, transfer("wrapped", "pool", "90000000"), close], 0.000221298, -0.092888648);
+  assert.equal(buy.quoteChange, -0.09);
+  assert.deepEqual(buy.unknownOutgoing, [{ destination: "third-party", lamports: 900000 }]);
+  assert.equal(buy.rentPaid, 754475);
+  assert.equal(buy.rentReturned, 754475);
+  const tip = { program: "system", parsed: { type: "transfer", info: {source: "owner", destination: "astraEJ2fEj8Xmy6KLG7B3VfbKfsHXhHrNdCQx7iGJK", lamports: 1000000} } };
+  const sell = walletSwapCosts("owner", [ata, tip], [transfer("pool", "wrapped", "14890629"), close], 0.000157482, 0.014338716);
+  assert.equal(sell.quoteChange, 0.014890629);
+  assert.equal(Math.round((buy.effectiveSolChange + sell.effectiveSolChange) * 1e9), -76488151);
+});

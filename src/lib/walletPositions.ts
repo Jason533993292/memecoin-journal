@@ -13,7 +13,7 @@ export type WalletEventLike = {
   fee_sol: number;
   status: string;
   source: "rpc" | "webhook";
-  raw?: { unknownOutgoing?: { destination: string; lamports: number }[]; balanceBefore?: number; balanceAfter?: number; slot?: number; marketCapSampleAt?: number; executionMarketCapUsd?: number; token?: { name?: string; symbol?: string; marketCapUsd?: number | null } };
+  raw?: { measuredQuote?: boolean; rentPaid?: number; rentReturned?: number; tipSol?: number; unknownOutgoing?: { destination: string; lamports: number }[]; balanceBefore?: number; balanceAfter?: number; slot?: number; marketCapSampleAt?: number; executionMarketCapUsd?: number; token?: { name?: string; symbol?: string; marketCapUsd?: number | null } };
   wallet_links?: { label?: string; address?: string } | null;
 };
 
@@ -48,6 +48,10 @@ export type WalletPosition = {
   historyReason?: "transfer_in" | "unsupported";
   lastBalance?: number;
   feesSol: number;
+  measuredQuotes: boolean;
+  tipsSol: number;
+  rentPaid: number;
+  rentReturned: number;
   unknownOutgoing: { destination: string; lamports: number; signature: string }[];
   entryAt: number;
   exitAt?: number;
@@ -168,7 +172,7 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
           tokenName: token?.name || "Solana token",
           tokenSymbol: token?.symbol || event.mint.slice(0, 5),
           currentMarketCapUsd: typeof token?.marketCapUsd === "number" ? token.marketCapUsd : null,
-          eventIds: [], signatures: [], boughtSol: 0, soldSol: 0, tokensBought: 0, tokensSold: 0, remainingTokens: 0, incompleteHistory: false, feesSol: 0, unknownOutgoing: [],
+          eventIds: [], signatures: [], boughtSol: 0, soldSol: 0, tokensBought: 0, tokensSold: 0, remainingTokens: 0, incompleteHistory: false, feesSol: 0, measuredQuotes: true, tipsSol: 0, rentPaid: 0, rentReturned: 0, unknownOutgoing: [],
           entryAt: time, source: event.source === "webhook" ? "webhook" : "sync", fills: [], status: "open", dismissed: false,
         },
       };
@@ -214,6 +218,10 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
       position.fills.push({ id: fillId, side: "exit", quoteAmount, feeSol: fee, executedAt: time });
     }
     position.feesSol += fee;
+    position.measuredQuotes &&= event.raw?.measuredQuote === true;
+    position.tipsSol += event.raw?.tipSol ?? 0;
+    position.rentPaid += event.raw?.rentPaid ?? 0;
+    position.rentReturned += event.raw?.rentReturned ?? 0;
     for (const transfer of event.raw?.unknownOutgoing ?? []) {
       position.unknownOutgoing.push({ ...transfer, signature: event.signature });
     }
