@@ -352,13 +352,15 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     if (!tx?.meta) return;
     const keys = tx.transaction?.message?.accountKeys || [];
     const ownerIndex = keys.findIndex((key) => (typeof key === "string" ? key : key.pubkey) === link.address);
+    const before = ownedTokenMap(tx.meta.preTokenBalances, link.address);
+    const after = ownedTokenMap(tx.meta.postTokenBalances, link.address);
+    // Token-account receipts can name the linked wallet only in the RPC balance metadata.
+    const involvesWallet = ownerIndex >= 0 || before.size > 0 || after.size > 0;
     if (requested && (tx.transaction?.signatures?.[0] !== signature.signature || tx.meta.err !== null ||
-        ownerIndex < 0 || !tx.blockTime)) throw new Error("Each signature must be a successful, dated transaction involving this wallet.");
+        !involvesWallet || !tx.blockTime)) throw new Error("Each signature must be a successful, dated transaction involving this wallet.");
     const feeSol = ownerIndex === 0 ? (tx.meta.fee || 0) / 1e9 : 0;
     const solChange = ownerIndex >= 0 ? ((tx.meta.postBalances?.[ownerIndex] || 0) - (tx.meta.preBalances?.[ownerIndex] || 0)) / 1e9 : 0;
     const evidence = receiptEvidence(tx.meta.logMessages ?? [], tx.transaction?.message?.instructions ?? [], link.address);
-    const before = ownedTokenMap(tx.meta.preTokenBalances, link.address);
-    const after = ownedTokenMap(tx.meta.postTokenBalances, link.address);
     const tokenChanges = [...new Set([...before.keys(), ...after.keys()])].map((mint) => ({ mint, change: (after.get(mint) || 0) - (before.get(mint) || 0) })).filter((item) => Math.abs(item.change) > 0.000000001);
     const wrappedSolChange = tokenChanges.find((item) => item.mint === WRAPPED_SOL_MINT)?.change;
     const costs = walletSwapCosts(link.address, tx.transaction?.message?.instructions ?? [],
