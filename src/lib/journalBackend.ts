@@ -139,7 +139,7 @@ function optionalNumber(value: unknown): number | null {
 
 export function toTradeRow(userId: string, id: string, trade: Omit<Trade, "id">): JsonRecord {
   const currencyExtra = Object.fromEntries(
-    (["quoteCurrency", "quoteSymbol", "boughtQuote", "soldQuote", "pnlQuote", "quoteUsdRate", "venue", "processGrade", "confidenceAtEntry", "fills", "playbookId", "playbookName", "playbookChecks", "walletSource", "walletSourceSignatures", "walletEventIds"] as const)
+    (["quoteCurrency", "quoteSymbol", "boughtQuote", "soldQuote", "pnlQuote", "quoteUsdRate", "venue", "entryPlan", "processGrade", "confidenceAtEntry", "fills", "playbookId", "playbookName", "playbookChecks", "walletSource", "walletSourceSignatures", "walletEventIds"] as const)
       .filter((field) => trade[field] !== undefined)
       .map((field) => [field, trade[field]])
   );
@@ -215,6 +215,7 @@ function fromTradeRow(row: JsonRecord): Trade {
     executionType: row.execution_type as Trade["executionType"],
     wouldTakeAgain: typeof row.would_take_again === "boolean" ? row.would_take_again : undefined,
     tradeQualityScore: optionalNumber(row.trade_quality_score) ?? undefined,
+    entryPlan: typeof extra.entryPlan === "string" ? extra.entryPlan : undefined,
     processGrade: ["A", "B", "C", "D"].includes(String(extra.processGrade)) ? extra.processGrade as Trade["processGrade"] : undefined,
     confidenceAtEntry: optionalNumber(extra.confidenceAtEntry) ?? undefined,
     walletSource: extra.walletSource === "sync" || extra.walletSource === "webhook" ? extra.walletSource : undefined,

@@ -481,6 +481,13 @@ export default function TradeDetailDrawer({
                 )}
               </div>
 
+              {trade.wouldTakeAgain != null && <p className="text-xs">Would take again · {trade.wouldTakeAgain ? "Yes" : "No"}</p>}
+              {trade.entryPlan && <section className="rounded-xl border p-3 text-xs">
+                <h3 className="font-semibold">Original pre-trade plan</h3>
+                <p className="mt-2 whitespace-pre-wrap break-words">{trade.entryPlan}</p>
+                <p className="mt-2">Actual result · {trade.result} · {formatSol(trade.pnlSol)} SOL</p>
+
+              </section>}
               {/* Notes & Journal Diary */}
               {similarTrades.length > 0 && (
                 <div>

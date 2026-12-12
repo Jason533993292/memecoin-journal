@@ -382,7 +382,10 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     else if (transactionHasTransfer || (evidence === "native-transfer" && !tradedTokens.length)) transferTransactions += 1;
     else {
       unclassifiedTransactions += 1;
-      events.push({ signature: signature.signature, event_index: 9999, block_time: blockTime, mint: "", direction: "unknown", sol_change: solChange, token_change: 0, fee_sol: feeSol, source: "rpc", raw: { classification: "unclassified" } });
+      events.push({ signature: signature.signature, event_index: 9999, block_time: blockTime, mint: "", direction: "unknown", sol_change: solChange, token_change: 0, fee_sol: feeSol, source: "rpc", raw: { classification: "unclassified", reason: tradedTokens.length > 1
+        ? "Multiple tokens changed. A single SOL price cannot be assigned safely."
+        : !tradedTokens.length ? "No non-SOL token balance changed."
+        : evidence !== "swap" ? "Swap program or instruction unrecognized." : "SOL amount or trade direction unclear." } });
     }
   });
 

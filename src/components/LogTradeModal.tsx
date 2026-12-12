@@ -156,6 +156,10 @@ export default function LogTradeModal({
   }, [storedCustomTags]);
 
   const [notes, setNotes] = useState(initialData?.notes ? `${initialData.walletSourceSignatures?.length ? "" : "[Clone] "}${initialData.notes}` : "");
+  const [remainingPct, setRemainingPct] = useState("");
+  const [lockedAt, setLockedAt] = useState("");
+  const [planFields, setPlanFields] = useState(["", "", "", ""]);
+  const planLabels = ["Thesis", "Exit target", "Invalidation", "Why this size?"];
   const [processGrade, setProcessGrade] = useState<Trade["processGrade"]>(initialData?.processGrade);
   const [confidenceAtEntry, setConfidenceAtEntry] = useState(String(initialData?.confidenceAtEntry ?? 50));
   const [showAdvanced, setShowAdvanced] = useState(
@@ -203,6 +207,9 @@ export default function LogTradeModal({
         setQuoteCurrency(draft.quoteCurrency as Trade["quoteCurrency"]); setQuoteUsdRate(draft.quoteUsdRate); setVenue(draft.venue);
         setOtherQuoteSymbol(draft.otherQuoteSymbol); setOtherVenue(draft.otherVenue); setBoughtQuote(draft.boughtQuote); setSoldQuote(draft.soldQuote);
         setPnlQuote(draft.pnlQuote); setScreenshotUrl(draft.screenshotUrl); setSelectedGoodTags(draft.selectedGoodTags.slice(0, 20));
+        if (typeof draft.remainingPct === "string") setRemainingPct(draft.remainingPct);
+        if (draft.lockedAt && draft.planFields) setLockedAt(draft.lockedAt);
+        if (draft.planFields) setPlanFields(draft.planFields);
         setFills(Array.isArray(draft.fills) ? draft.fills.slice(0, 100) : []);
         setSelectedMistakes(draft.selectedMistakes.slice(0, 20)); setNotes(draft.notes); setProcessGrade(draft.processGrade);
         setConfidenceAtEntry(draft.confidenceAtEntry); setDraftSavedAt(stored.savedAt); setDraftStatus(navigator.onLine ? "restored" : "offline");
@@ -214,7 +221,7 @@ export default function LogTradeModal({
 
   useEffect(() => {
     if (!draftHydrated || !isOpen || !user || initialData) return;
-    const data: TradeDraftData = { ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
+    const data: TradeDraftData = { remainingPct, lockedAt, planFields, ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     if (!hasMeaningfulTradeDraft(data)) {
       writeLocalStorageValue(draftKey, null);
@@ -229,7 +236,7 @@ export default function LogTradeModal({
       setDraftStatus(saved ? (navigator.onLine ? "saved" : "offline") : "error");
     }, 450);
     return () => { if (draftTimerRef.current) clearTimeout(draftTimerRef.current); };
-  }, [boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, pnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
+  }, [remainingPct, lockedAt, planFields, boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, pnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -521,6 +528,10 @@ export default function LogTradeModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (fills.length && (Number(remainingPct) !== 0 || !fills.some(fill => fill.side === "exit"))) {
+      showToast("Position still open", "info", "Keep this draft until the last exit, then set the remaining percentage to zero.");
+      return;
+    }
     if (!tokenData && !ca) {
       showToast("Please enter a valid Contract Address or Token Name.", "error");
       return;
@@ -595,6 +606,9 @@ export default function LogTradeModal({
         solUsdRate: solUsdRateAtTrade > 0 ? solUsdRateAtTrade : null,
         solUsdRateSource: solPrice > 0 ? "live-at-entry" : "unknown",
         tradeMode: wallet === "Paper" ? "paper" : "real",
+        ...(planFields.some(value => value.trim()) ? {
+          entryPlan: (lockedAt ? "Locked " + lockedAt + "\n" : "") + planFields.flatMap((value, i) => value.trim() ? [planLabels[i] + " · " + value.trim()] : []).join("\n"),
+        } : {}),
         processGrade,
         confidenceAtEntry: Math.max(0, Math.min(100, Number(confidenceAtEntry) || 0)),
         goodTags: selectedGoodTags,
@@ -1008,6 +1022,36 @@ export default function LogTradeModal({
               <p className="text-[10px] text-[#787774]">Totals stay comparable in SOL/USD. For ETH, BTC, EUR, GBP, or Other, enter the USD exchange rate at the time of the trade. Changing currency keeps your entered amount unchanged.</p>
             </div>
 
+            <details className="rounded-xl border border-[#e9e9e7] p-3">
+              <summary className="cursor-pointer font-semibold">Pre-trade plan {planFields.some(v => v.trim()) ? "· Draft" : "· Optional"}</summary>
+              <p className="my-2">Your plan is frozen when you save the trade. Review it later in trade details.</p>
+              <div className="grid gap-3 sm:grid-cols-2">{planLabels.map((label, index) =>
+                <label key={label}>{label}<textarea className="mt-1 block w-full rounded-lg border p-2" rows={2} maxLength={500}
+                  readOnly={Boolean(lockedAt)} value={planFields[index]} onChange={event => setPlanFields(planFields.map((value, i) => i === index ? event.target.value : value))} /></label>
+              )}</div>
+              {lockedAt && result && <fieldset className="my-2 space-y-2">
+                <legend>Plan versus execution</legend>
+                <p>Compare your exit with the target and invalidation above. Use the suggested grade only if it matches your review.</p>
+                {["A · Followed the plan", "B · Minor deviation", "C · Missed a rule", "D · Abandoned the plan"].map(option =>
+                  <button type="button" className="mr-2 rounded border p-2 aria-pressed:font-bold" key={option} aria-pressed={processGrade === option[0]}
+                    onClick={() => setProcessGrade(option[0] as Trade["processGrade"])}>{option}</button>)}
+              </fieldset>}
+              {lockedAt ? <p className="mt-2">Locked {new Date(lockedAt).toLocaleString()}</p> :
+                <button type="button" className="mt-2 rounded-lg border px-3 py-2 disabled:opacity-50" disabled={!planFields.some(v => v.trim())}
+                  onClick={() => setLockedAt(new Date().toISOString())}>Lock plan before exit</button>}
+            </details>
+            {fills.length > 0 && <label className="block text-xs">
+              Remaining position (%) <input className="w-20 rounded border p-2" inputMode="decimal" placeholder="Optional"
+                value={remainingPct} onChange={event => {
+                  const value = event.target.value.replace(",", ".");
+                  if (/^\d{0,3}(\.\d*)?$/.test(value) && Number(value) <= 100) setRemainingPct(value);
+                }} />
+              <span role="status" className="ml-2">{Number(remainingPct) > 0 ? remainingPct + "% still held · Draft only" : remainingPct ? "Fully exited" : ""}</span>
+            </label>}
+            {fills.length > 0 && <p role="status" className="text-xs">
+              {fills.filter(f => f.side === "entry").length} entries · {fills.filter(f => f.side === "exit").length} exits ·
+              {" "}{fills.some(f => f.side === "exit") ? "Confirm the remaining balance before logging a completed trade. Cash amounts alone cannot establish the percentage sold." : "No exit recorded. Keep this as a draft while open."}
+            </p>}
             <TradeFillsEditor fills={fills} quoteSymbol={quoteCurrency === "OTHER" ? otherQuoteSymbol || "OTHER" : quoteCurrency || "SOL"} onChange={updateFills} />
 
             {/* Advanced Metrics Accordion */}

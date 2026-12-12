@@ -33,6 +33,7 @@ export interface Trade {
   executionType?: "discretionary" | "momentum" | "sniper" | "copy" | "other";
   wouldTakeAgain?: boolean;
   tradeQualityScore?: number;
+  entryPlan?: string;
   processGrade?: "A" | "B" | "C" | "D";
   confidenceAtEntry?: number;
   price?: number;
@@ -184,6 +185,8 @@ export interface ResearchItem {
   symbol: string;
   stage: ResearchStage;
   thesis: string;
+  originalThesis?: string;
+  thesisRevisions?: { text: string; at: number }[];
   bullCase: string;
   bearCase: string;
   catalysts: string[];
