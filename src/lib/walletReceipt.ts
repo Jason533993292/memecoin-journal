@@ -1,13 +1,15 @@
 // A program invocation alone can be liquidity management. Require a swap instruction
 // emitted while a known swap program is executing, including nested router calls.
+const pumpProgram = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const venues = new Set([
   "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C", // Raydium constant-product pools
-  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  pumpProgram, "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
   "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
   "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK", "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
 ]);
 
-type Instruction = { program?: string; programId?: string; parsed?: { type?: string; info?: { source?: string; destination?: string; authority?: string; account?: string; newAccount?: string; owner?: string; wallet?: string; mint?: string; amount?: string; tokenAmount?: { amount?: string }; lamports?: number } } };
+type InstructionGroup = { index: number; instructions: Instruction[] };
+type Instruction = { stackHeight?: number | null; program?: string; programId?: string; parsed?: { type?: string; info?: { source?: string; destination?: string; authority?: string; account?: string; newAccount?: string; owner?: string; wallet?: string; mint?: string; amount?: string; tokenAmount?: { amount?: string }; lamports?: number } } };
 
 export function receiptEvidence(logs: string[], instructions: Instruction[], owner: string) {
   const stack: string[] = [];
@@ -91,11 +93,40 @@ function swapLegs(owner: string, instructions: Instruction[], accounts?: Receipt
   return { wrapped, quote, rentPaid, rentReturned };
 }
 
-export function walletSwapCosts(owner: string, instructions: Instruction[], inner: Instruction[], networkFee: number, nativeChange: number, wrappedChange?: number, accounts?: ReceiptAccounts) {
-  const legs = swapLegs(owner, [...instructions, ...inner], accounts);
+// Only pair direct transfers from the same Pump invocation. An unrelated payment
+// elsewhere in the transaction can even have the same recipient as the curve.
+function nativePurchase(owner: string, instructions: Instruction[], groups: InstructionGroup[], accounts?: ReceiptAccounts) {
+  const pumps = groups.filter(group => instructions[group.index]?.programId === pumpProgram);
+  if (!accounts || pumps.length !== 1) return;
+  const direct = pumps[0].instructions.filter(ix => ix.stackHeight === 2);
+  const receipts = direct.filter(ix => {
+    const info = ix.parsed?.info;
+    return (ix.program === "spl-token" || ix.program === "spl-token-2022") &&
+      ix.parsed?.type === "transferChecked" && info?.mint && info.mint !== wrappedMint &&
+      Number(info.tokenAmount?.amount) > 0 && info.destination &&
+      accounts.after?.some(balance => balance.owner === owner && balance.mint === info.mint &&
+        accounts.keys[balance.accountIndex ?? -1] === info.destination);
+  });
+  const curve = receipts[0]?.parsed?.info?.authority;
+  if (receipts.length !== 1 || !curve || curve === owner || tipAccounts.has(curve)) return;
+  // Split payments inside the venue may include protocol fees. Do not silently
+  // exclude any part of the price by choosing just one of them.
+  const payments = pumps[0].instructions.filter(ix => ix.program === "system" &&
+    ix.parsed?.type === "transfer" && ix.parsed.info?.source === owner);
+  const [payment] = payments;
+  if (payments.length !== 1 || payment.stackHeight !== 2 || payment.parsed?.info?.destination !== curve) return;
+  const amount = payment.parsed.info.lamports;
+  if (amount && Number.isSafeInteger(amount) && amount > 0) return { instruction: payment, amount };
+}
+
+export function walletSwapCosts(owner: string, instructions: Instruction[], groups: InstructionGroup[], networkFee: number, nativeChange: number, wrappedChange?: number, accounts?: ReceiptAccounts) {
+  const all = [...instructions, ...groups.flatMap(group => group.instructions)];
+  const legs = swapLegs(owner, all, accounts);
+  const purchase = legs.quote || wrappedChange !== undefined ? undefined : nativePurchase(owner, instructions, groups, accounts);
   let tipLamports = 0;
   const unknownOutgoing: { destination: string; lamports: number }[] = [];
-  for (const ix of [...instructions, ...inner]) {
+  for (const ix of all) {
+    if (ix === purchase?.instruction) continue;
     const info = ix.parsed?.info;
     if (ix.program !== "system" || ix.parsed?.type !== "transfer" || info?.source !== owner ||
         !info.destination || info.destination === owner || !Number.isSafeInteger(info.lamports) || !(info.lamports! > 0)) continue;
@@ -104,9 +135,16 @@ export function walletSwapCosts(owner: string, instructions: Instruction[], inne
     else unknownOutgoing.push({ destination: info.destination, lamports: info.lamports! });
   }
   const tipSol = tipLamports / 1e9;
-  const feeSol = networkFee + tipSol;
-  // Native balance deltas already include network fees and tips. WSOL deltas exclude both.
-  const quote = legs.quote ? legs.quote / 1e9 : wrappedChange;
-  const effectiveSolChange = quote === undefined ? nativeChange : quote - feeSol;
-  return { measuredQuote: Boolean(legs.quote), rentPaid: legs.rentPaid, rentReturned: legs.rentReturned, tipSol, feeSol, effectiveSolChange, quoteChange: effectiveSolChange + feeSol, unknownOutgoing };
+  const feeLamports = Math.round(networkFee * 1e9) + tipLamports;
+  // Measured fills exclude side payments. Balance estimates already include fees
+  // and tips, but token-account deposits and refunds are not part of the trade.
+  const measured = legs.quote || (purchase ? -purchase.amount : undefined);
+  const quoteLamports = measured ?? (wrappedChange !== undefined
+    ? Math.round(wrappedChange * 1e9)
+    : Math.round(nativeChange * 1e9) + legs.rentPaid - legs.rentReturned + feeLamports);
+  return {
+    measuredQuote: measured !== undefined, rentPaid: legs.rentPaid, rentReturned: legs.rentReturned,
+    tipSol, feeSol: feeLamports / 1e9, effectiveSolChange: (quoteLamports - feeLamports) / 1e9,
+    quoteChange: quoteLamports / 1e9, unknownOutgoing,
+  };
 }
