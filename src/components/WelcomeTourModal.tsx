@@ -59,6 +59,17 @@ const SPOTLIGHT_STEPS: SpotlightStep[] = [
   { id: "tour-finish", chapter: "Complete", selector: '[data-tour="nav-dashboard"]', title: "Hope you have a good experience", description: "Have fun trenching—and use the journal to learn from every trade, not just the winning ones.", instruction: "Press Continue to finish the tutorial and open your Dashboard.", requireTargetClick: false },
 ];
 
+const quickIds = ["journal", "journal-results", "daily-journal", "daily-journal-editor", "equity-curve", "tour-finish"];
+const routes: Record<string, string[]> = {
+  quick: quickIds,
+  logging: ["first-log", "journal", "journal-results", "tour-finish"],
+  reviewing: ["wallets", "wallet-scan", "review-receipts", "tour-finish"],
+};
+const taskSteps: SpotlightStep[] = [
+  { id: "first-log", chapter: "Trades", selector: '[data-tour="new-trade"]', title: "Log my first trade", description: "Open New Trade after the tour. Paste the token address, choose a wallet and record your plan. Add each fill and its fees before saving.", instruction: "Only mark a trade complete once the position is closed.", requireTargetClick: false, viewTab: "dashboard" },
+  { id: "review-receipts", chapter: "Wallets", selector: '[data-tour="wallet-review"]', title: "Check a completed trade", description: "Open Ready to save. Compare both receipts, tips and unknown transfers. Add your reason and setup before saving.", instruction: "A missing entry needs investigation. Leave it out of realized results.", requireTargetClick: false, viewTab: "wallets" },
+];
+
 type TargetRect = { top: number; left: number; right: number; bottom: number; width: number; height: number };
 
 interface WelcomeTourModalProps {
@@ -85,8 +96,7 @@ export default function WelcomeTourModal({ isOpen, onClose, onComplete, onNaviga
   const navigateToStep = useEffectEvent((tab: string) => onNavigateTab(tab));
   const previousViewRef = useRef<string | undefined>(undefined);
   const [route, setRoute] = useState("full");
-  const quickIds = ["journal", "journal-results", "daily-journal", "daily-journal-editor", "equity-curve", "tour-finish"];
-  const steps = route === "quick" ? quickIds.map(id => SPOTLIGHT_STEPS.find(item => item.id === id)!) : SPOTLIGHT_STEPS;
+  const steps = routes[route]?.map(id => [...SPOTLIGHT_STEPS, ...taskSteps].find(item => item.id === id)!) ?? SPOTLIGHT_STEPS;
   const step = steps[stepIndex];
 
   const endTour = useCallback(() => {
@@ -264,7 +274,7 @@ export default function WelcomeTourModal({ isOpen, onClose, onComplete, onNaviga
           <div className="mt-5 rounded-2xl bg-white/[0.055] p-4 text-xs leading-5 text-neutral-300">Press L to continue or activate the highlighted control, K to go back, or Escape to close. You can restart the tour from the guide.</div>
           <label className="mt-4 block text-sm">Start with
             <select value={route} onChange={event => setRoute(event.target.value)} className="mt-1 block w-full rounded-lg bg-neutral-800 p-2 text-white">
-              <option value="full">Full tutorial</option><option value="quick">First trade, reflection and results · 6 steps</option>
+              <option value="logging">Log my first trade</option><option value="reviewing">Review a wallet trade</option><option value="full">Full tutorial</option><option value="quick">First trade, reflection and results · 6 steps</option>
               {[...new Set(SPOTLIGHT_STEPS.map(item => item.chapter))].map(chapter => <option key={chapter} value={chapter}>{chapter}</option>)}
             </select>
           </label>

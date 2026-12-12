@@ -29,6 +29,8 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
   const { showToast } = useToast();
   const [links, setLinks] = useState<WalletLink[]>([]);
   const [limitedHistory, setLimitedHistory] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState("All");
+  const ranges = useRef<Record<string, number[]>>({});
   const [events, setEvents] = useState<WalletEvent[]>([]);
   const [label, setLabel] = useState("");
   const [address, setAddress] = useState("");
@@ -85,6 +87,9 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
   const existingSignatureSet = useMemo(() => new Set(existingWalletSignatures), [existingWalletSignatures]);
   const positions = useMemo(() => buildWalletPositions(events, existingSignatureSet), [events, existingSignatureSet]);
   const candidates = useMemo(() => positions.filter((position) => !position.dismissed), [positions]);
+  const groupOf = (item: WalletPosition) => item.status === "closed" ? "Ready to save" : item.status === "exit_only" ? "Needs investigation" : "Still open";
+  const unsupported = events.filter(event => event.direction === "unknown" && event.event_index === 9999 && event.status === "needs_review");
+  const visible = candidates.filter(item => inboxFilter === "All" || groupOf(item) === inboxFilter);
   const dismissedPositions = useMemo(() => positions.filter((position) => position.dismissed), [positions]);
 
   const linkWallet = async () => {
@@ -120,8 +125,11 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
       const more = result.hasMore && !signatures && mode === "incremental" && !result.incomplete
         ? " Loading the next batch in 15 seconds while Wallets is open." : result.hasMore ? " More activity is waiting. Press Sync wallet again to continue." : "";
       const times = [result.firstCheckedAt, result.lastCheckedAt].filter((time): time is number => typeof time === "number").sort((a,b) => a-b);
-      const coverage = times.length ? " Checked " + times.map(time => new Date(time * 1000).toLocaleString()).join(" – ") + "." : "";
-      setScanReports(previous => ({ ...previous, [link.id]: detail + coverage + more + (result.incomplete ? " Some receipts are still pending." : "") }));
+      const dates = signatures || mode === "rescan" ? times : [...(ranges.current[link.id] ?? []), ...times];
+      const bounds = dates.length ? [Math.min(...dates), Math.max(...dates)] : [];
+      if (!signatures && mode === "incremental") ranges.current[link.id] = bounds;
+      const coverage = bounds.length ? " Checked range this session · " + bounds.map(time => new Date(time * 1000).toLocaleString()).join(" – ") + "." : "";
+      setScanReports(previous => ({ ...previous, [link.id]: detail + coverage + (result.hasMore ? more : signatures || mode === "rescan" ? "" : " Up to date for available history.") + (result.incomplete ? " Some receipts are still pending." : "") }));
       if (result.incomplete) showToast("Wallet partly synced", "info", `${detail} The provider did not return every transaction, so the sync stopped early and will retry the rest.`);
       else if (checked > 0 && swaps === 0 && transfers === 0) showToast("No supported trades found", "info", `${detail} These were successful on-chain transactions, but none contained a swap or transfer this tracker can safely identify. No journal trades were created.${result.rescan ? " Repair finished; repeating it will not change these transactions until parser support improves." : " You can use Repair history after a parser update."}${more}`);
       else showToast(signatures ? "Receipts checked" : result.rescan ? "History repaired" : result.incremental ? "Wallet synced" : "First sync complete", "success", `${detail}${more}`);
@@ -273,7 +281,7 @@ ${pricingNotes.join("\n")}`.trim(),
   if (!user) return (
     <section data-tour="wallet-sync" className="rounded-xl border border-[#e9e9e7]" aria-labelledby="wallet-sync-guest-heading">
       <div className="rounded-[9px] bg-white p-4 shadow-xs">
-        <div className="flex items-start gap-3"><span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size={18}/></span><div><h2 id="wallet-sync-guest-heading" className="text-sm font-semibold text-[#37352f]">Linked wallet activity</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#787774]">Account holders can link a public Solana address and review supported swaps before adding them to the journal. Guest mode shows this preview only; it never asks for a private key or seed phrase.</p></div></div>
+        <div data-tour="wallet-review" className="flex items-start gap-3"><span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size={18}/></span><div><h2 id="wallet-sync-guest-heading" className="text-sm font-semibold text-[#37352f]">Linked wallet activity</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#787774]">Account holders can link a public Solana address and review supported swaps before adding them to the journal. Guest mode shows this preview only; it never asks for a private key or seed phrase.</p></div></div>
       </div>
     </section>
   );
@@ -309,9 +317,20 @@ ${pricingNotes.join("\n")}`.trim(),
         </article>)}
       </div>}
 
-      <div className="mt-5 border-t border-[#f1f1ef] pt-4"><div className="flex items-center justify-between gap-3"><div><h3 className="text-xs font-semibold text-[#37352f]">Review inbox</h3><p className="mt-1 text-[10px] text-[#787774]">Nothing is journaled automatically. Add your reason and setup to save a completed position here.</p></div><span className="rounded-full bg-[#f1f1ef] px-2 py-1 text-[10px] font-semibold text-[#5a5957]">{candidates.length} pending</span></div>
+      <div data-tour="wallet-review" className="mt-5 border-t border-[#f1f1ef] pt-4"><div className="flex items-center justify-between gap-3"><div><h3 className="text-xs font-semibold text-[#37352f]">Review inbox</h3><p className="mt-1 text-[10px] text-[#787774]">Nothing is journaled automatically. Add your reason and setup to save a completed position here.</p></div><span className="rounded-full bg-[#f1f1ef] px-2 py-1 text-[10px] font-semibold text-[#5a5957]">{candidates.length} pending</span></div>
+            <div className="my-3 flex flex-wrap gap-2">
+              {["All", "Ready to save", "Still open", "Needs investigation"].map(label =>
+                <button key={label} aria-pressed={inboxFilter === label} className="rounded-lg border px-3 py-2 text-xs aria-pressed:font-bold aria-pressed:underline" onClick={() => setInboxFilter(label)}>
+                  {label} · {candidates.filter(item => label === "All" || groupOf(item) === label).length + (label === "All" || label === "Needs investigation" ? unsupported.length : 0)}
+                </button>)}
+            </div>
+            {(inboxFilter === "All" || inboxFilter === "Needs investigation") && unsupported.length > 0 &&
+              <details className="mb-3 text-xs"><summary className="cursor-pointer">Unsupported receipts · {unsupported.length}</summary>
+                <div className="max-h-48 overflow-auto">{unsupported.map(event =>
+                  <p key={event.id} className="py-2">{event.raw?.reason || "Could not identify a supported SOL trade."} <a className="underline" href={"https://explorer.solana.com/tx/" + encodeURIComponent(event.signature)} target="_blank" rel="noreferrer">Receipt {event.signature.slice(0,8)}</a></p>)}</div>
+              </details>}
             {limitedHistory && <p className="mt-2 text-xs">Showing up to 500 pending or dismissed events per wallet. Positions with missing entry history cannot be saved.</p>}
-            {candidates.length === 0 ? <p className="mt-3 rounded-lg bg-[#fbfbfa] p-4 text-center text-[11px] text-[#787774]">Supported SOL buys and sells appear here after sync. Token-to-token swaps without a SOL trade amount cannot be imported.</p> : <div className="mt-3 space-y-2">{candidates.map((candidate) => {
+            {candidates.length === 0 ? <p className="mt-3 rounded-lg bg-[#fbfbfa] p-4 text-center text-[11px] text-[#787774]">Supported SOL buys and sells appear here after sync. Token-to-token swaps without a SOL trade amount cannot be imported.</p> : <div className="mt-3 space-y-2">{!visible.length && <p className="text-xs">No positions in this group.</p>}{visible.map((candidate) => {
               const pnl = candidate.soldSol - candidate.boughtSol - candidate.feesSol;
               const heldPct = candidate.tokensBought > 0 ? Number(((candidate.remainingTokens / candidate.tokensBought) * 100).toPrecision(3)) : 0;
               const warning = walletHistoryWarning(candidate);
@@ -338,9 +357,17 @@ ${pricingNotes.join("\n")}`.trim(),
           }} className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="wallet-review-title"><div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h3 id="wallet-review-title" className="text-base font-semibold text-[#37352f]">Add your trade context</h3><p className="mt-1 text-[11px] text-[#787774]">On-chain data shows what happened. Your journal still needs to know why.</p></div><button type="button" disabled={saving} onClick={() => setReviewing(null)} aria-label="Close wallet review" className="rounded-lg p-2 text-[#787774] hover:bg-[#f1f1ef]"><X size={15}/></button></div><div className="mt-4 space-y-3"><label className="block text-xs font-medium text-[#37352f]">Reason for entering <span className="text-rose-600">*</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} placeholder="What did you see before entering?" className="mt-1 w-full rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"/></label><label className="block text-xs font-medium text-[#37352f]">Setup <span className="text-rose-600">*</span><input value={setup} onChange={(event) => setSetup(event.target.value)} maxLength={120} placeholder="e.g. Breakout / ATH Push" className="mt-1 w-full rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"/></label>{([{ label: "Entry", value: entryCap, set: setEntryCap, sample: reviewing.entrySampleAt, time: reviewing.entryAt }, { label: "Exit", value: exitCap, set: setExitCap, sample: reviewing.exitSampleAt, time: reviewing.exitAt }]).map(field => <label key={field.label} className="block text-xs">{field.label} market cap (USD)
                 <input type="number" min="0" step="any" value={field.value} onChange={event => field.set(event.target.value)} placeholder="Unknown" className="ml-2 rounded border px-2 py-1" />
                 {field.sample && field.time && <span className="ml-2">CoinGecko estimate · {new Date(field.sample).toLocaleString()} · {Math.round((field.time - field.sample) / 60000)} min before fill</span>}</label>)}
+                <dl className="grid grid-cols-2 gap-1 rounded-lg border p-3 text-xs tabular-nums">
+                  {[
+                    ["Gross swap P&L", reviewing.soldSol - reviewing.boughtSol],
+                    ["Network fees", reviewing.tipsSol - reviewing.feesSol],
+                    ["Identified tips", -reviewing.tipsSol],
+                    ["Estimated net", reviewing.soldSol - reviewing.boughtSol - reviewing.feesSol],
+                  ].map(([label, amount]) => <div className="contents" key={label}><dt>{label}</dt><dd className="text-right">{formatSol(Number(amount), 9)} SOL</dd></div>)}
+                </dl>
                 <div className="text-xs space-y-1">
                   <p>{reviewing.measuredQuotes ? "Swap amounts from receipts" : "Estimated amounts from wallet balances"} · Bought {reviewing.boughtSol.toFixed(9)} SOL · Sold {reviewing.soldSol.toFixed(9)} SOL</p>
-                  <p>Network fees {(reviewing.feesSol - reviewing.tipsSol).toFixed(9)} SOL · Identified tips {reviewing.tipsSol.toFixed(9)} SOL</p>
+
                   <p>Detected account rent · Paid {(reviewing.rentPaid / 1e9).toFixed(9)} SOL · Returned {(reviewing.rentReturned / 1e9).toFixed(9)} SOL</p>
                   {reviewing.measuredQuotes && <p>Estimated trade profit excludes account rent and separate payments of unknown purpose.</p>}
                 </div>

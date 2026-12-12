@@ -13,7 +13,7 @@ export type WalletEventLike = {
   fee_sol: number;
   status: string;
   source: "rpc" | "webhook";
-  raw?: { measuredQuote?: boolean; rentPaid?: number; rentReturned?: number; tipSol?: number; unknownOutgoing?: { destination: string; lamports: number }[]; balanceBefore?: number; balanceAfter?: number; slot?: number; marketCapSampleAt?: number; executionMarketCapUsd?: number; token?: { name?: string; symbol?: string; marketCapUsd?: number | null } };
+  raw?: { reason?: string; measuredQuote?: boolean; rentPaid?: number; rentReturned?: number; tipSol?: number; unknownOutgoing?: { destination: string; lamports: number }[]; balanceBefore?: number; balanceAfter?: number; slot?: number; marketCapSampleAt?: number; executionMarketCapUsd?: number; token?: { name?: string; symbol?: string; marketCapUsd?: number | null } };
   wallet_links?: { label?: string; address?: string } | null;
 };
 

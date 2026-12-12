@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
+import TradeReviewQueue from "@/components/TradeReviewQueue";
 import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
@@ -707,6 +708,10 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
           </div>
         )}
 
+        {(currentTab === "dashboard" || currentTab === "journal") && !isExampleMode && (
+          <TradeReviewQueue userId={user.uid} trades={activeTrades} open={setInspectingTrade}
+            onSaved={(id, answer) => setTrades(current => current.map(t => t.id === id ? { ...t, wouldTakeAgain: answer } : t))} />
+        )}
         {currentTab === "investing" && canUseInvesting(user.email, user.emailVerified) && <InvestingView key={user.uid} />}
         {currentTab === "dashboard" && (
           <DashboardView

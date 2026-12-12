@@ -652,7 +652,14 @@ export default function TradeJournalView({
               <div
                 key={trade.id}
                 data-tour={tradeIndex === 0 ? "journal-example" : undefined}
-                onClick={() => onSelectTrade(trade)}
+                tabIndex={0}
+                onKeyDown={event => {
+                  if (event.target === event.currentTarget && event.key === "Enter") onSelectTrade(trade);
+                }}
+                onClick={event => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  onSelectTrade(trade);
+                }}
                 className="trade-journal-card bg-white border border-[#e9e9e7] rounded-xl p-4 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between space-y-3 group"
               >
                 <div>
@@ -824,7 +831,14 @@ export default function TradeJournalView({
                     <tr
                       key={trade.id}
                       data-tour={tradeIndex === 0 ? "journal-example" : undefined}
-                      onClick={() => onSelectTrade(trade)}
+                      tabIndex={0}
+                onKeyDown={event => {
+                  if (event.target === event.currentTarget && event.key === "Enter") onSelectTrade(trade);
+                }}
+                onClick={event => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  onSelectTrade(trade);
+                }}
                       className="hover:bg-[#fcfbf9] transition-colors group cursor-pointer"
                     >
                       {/* Date */}

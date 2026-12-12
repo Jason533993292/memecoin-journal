@@ -71,7 +71,7 @@ const TRADE_CREATE_FIELDS = new Set([
   "entryTimezoneOffset", "tradedAt", "solUsdRate", "solUsdRateSource", "tradeMode",
   "date", "createdAt",
   "quoteCurrency", "quoteSymbol", "boughtQuote", "soldQuote", "pnlQuote", "quoteUsdRate", "venue",
-  "processGrade", "confidenceAtEntry",
+  "entryPlan", "processGrade", "confidenceAtEntry",
   "walletSource", "walletSourceSignatures", "walletEventIds", "fills",
   "playbookId", "playbookName", "playbookChecks",
 ]);
@@ -176,6 +176,7 @@ export function getTradeCreateValidationError(
     return "Execution type is not a supported option.";
   }
   if (value.wouldTakeAgain != null && typeof value.wouldTakeAgain !== "boolean") return "Would-take-again must be yes or no.";
+  if (value.entryPlan != null && (typeof value.entryPlan !== "string" || value.entryPlan.length > 2200)) return "Invalid entry plan.";
   if (value.processGrade != null && !["A", "B", "C", "D"].includes(String(value.processGrade))) return "Process grade must be A, B, C, or D.";
   if (value.isPaper != null && typeof value.isPaper !== "boolean") return "Paper-trade status must be yes or no.";
   if (value.solUsdRateSource != null && !["user", "live-at-entry", "imported", "unknown"].includes(String(value.solUsdRateSource))) {

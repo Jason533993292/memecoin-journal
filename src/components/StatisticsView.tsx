@@ -422,7 +422,7 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
                     <td className="py-2.5 px-3 font-mono font-semibold text-[#5a5957]">{item.count}</td>
                     <td className="py-2.5 px-3">
                       <span className="rounded border border-[#e3e2de] bg-[#f7f6f3] px-2 py-0.5 text-[11px] font-bold text-[#37352f]">
-                        {item.winRate}% ({item.wins}W / {item.count - item.wins}L)
+                        {item.winRate}% · {item.wins} of {item.count} won{item.count < 20 ? " · Small sample" : ""}
                       </span>
                     </td>
                     <td className={`py-2.5 px-3 font-mono font-bold ${item.pnlSol >= 0 ? "text-emerald-600" : "text-rose-600"}`}>

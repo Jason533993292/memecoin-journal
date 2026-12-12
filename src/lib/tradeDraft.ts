@@ -28,6 +28,9 @@ export type TradeDraftData = {
   selectedGoodTags: string[];
   selectedMistakes: string[];
   notes: string;
+  remainingPct?: string;
+  lockedAt?: string;
+  planFields?: string[];
   processGrade?: "A" | "B" | "C" | "D";
   confidenceAtEntry: string;
   fills?: import("./types").TradeFill[];
@@ -45,7 +48,7 @@ export function tradeDraftStorageKey(userId: string): string {
 
 export function hasMeaningfulTradeDraft(data: TradeDraftData): boolean {
   return Boolean(
-    data.ca.trim()
+    data.planFields?.some(field => field.trim()) || data.ca.trim()
       || data.boughtQuote.trim()
       || data.soldQuote.trim()
       || data.pnlQuote.trim()
@@ -64,6 +67,8 @@ export function parseStoredTradeDraft(value: string | null): StoredTradeDraft | 
     if (parsed.version !== TRADE_DRAFT_VERSION || !Number.isFinite(parsed.savedAt) || !parsed.data || typeof parsed.data !== "object") return null;
     const data = parsed.data as Partial<TradeDraftData>;
     if (typeof data.ca !== "string" || typeof data.notes !== "string" || !Array.isArray(data.selectedGoodTags) || !Array.isArray(data.selectedMistakes)) return null;
+    if (data.lockedAt && (typeof data.lockedAt !== "string" || !Number.isFinite(Date.parse(data.lockedAt)))) return null;
+    if (data.planFields && (!Array.isArray(data.planFields) || data.planFields.length !== 4 || data.planFields.some(v => typeof v !== "string"))) return null;
     return parsed as StoredTradeDraft;
   } catch {
     return null;
