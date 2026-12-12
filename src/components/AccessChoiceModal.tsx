@@ -7,7 +7,7 @@ import { formatSol } from "../lib/utils";
 
 type Choice = "guest" | "signup" | "signin";
 const choiceDescriptions: Record<Choice, string> = {
-  guest: "Try every main feature without an account. Guest work disappears when the page is refreshed or closed.",
+  guest: "Try trades, notes and research in this tab. Wallet sync and AI require sign-in. Refreshing or closing clears guest work.",
   signup: "Create a private account so your trades, research, and reflections stay saved.",
   signin: "Continue with an account you already created.",
 };

@@ -26,7 +26,7 @@ interface CommandPaletteModalProps {
   onOpenNewTrade: () => void;
   trades: Trade[];
   onSelectTrade: (trade: Trade) => void;
-  userId: string;
+  userId?: string;
 }
 
 export default function CommandPaletteModal({
@@ -50,7 +50,7 @@ export default function CommandPaletteModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !userId) return;
     let active = true;
     const load = async () => {
       try {

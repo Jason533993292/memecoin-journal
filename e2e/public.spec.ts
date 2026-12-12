@@ -29,7 +29,7 @@ test("visitors can explore first and choose guest mode only when recording", asy
   await expect(page.getByRole("heading", { name: "Trade less blindly. Review every decision." })).toBeVisible();
   await page.locator('[data-access-choice-hydrated="true"]').waitFor({ state: "visible" });
   await page.getByRole("button", { name: "Guest mode", exact: true }).focus();
-  await expect(page.getByText("Try every main feature without an account. Guest work disappears when the page is refreshed or closed.")).toBeVisible();
+  await expect(page.getByText("Try trades, notes and research in this tab. Wallet sync and AI require sign-in. Refreshing or closing clears guest work.")).toBeVisible();
   await page.getByRole("button", { name: "Sign up", exact: true }).focus();
   await expect(page.getByText("Create a private account so your trades, research, and reflections stay saved.")).toBeVisible();
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
@@ -50,7 +50,7 @@ test("visitors can explore first and choose guest mode only when recording", asy
   await page.getByRole("button", { name: /new trade/i }).first().click();
   await expect(page.getByRole("heading", { name: "Trade less blindly. Review every decision." })).toBeVisible();
   await page.getByRole("button", { name: "Guest mode", exact: true }).focus();
-  await expect(page.getByText("Try every main feature without an account. Guest work disappears when the page is refreshed or closed.")).toBeVisible();
+  await expect(page.getByText("Try trades, notes and research in this tab. Wallet sync and AI require sign-in. Refreshing or closing clears guest work.")).toBeVisible();
 
   await page.getByRole("button", { name: "Guest mode", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome to Memecoin Journal" })).toBeVisible();

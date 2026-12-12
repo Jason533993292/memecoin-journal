@@ -27,3 +27,12 @@ test("guest storage rejects corrupt entries instead of importing them", () => {
   storage.setItem(GUEST_TRADES_KEY, JSON.stringify([{ id: "bad", name: "Missing financial fields" }, trade]));
   assert.deepEqual(readGuestTrades(storage), [trade]);
 });
+
+test("the 201st guest trade is refused without losing the oldest trade", async () => {
+  const { writeTransientGuestTrades, readTransientGuestTrades, clearTransientGuestTrades } = await import("../src/lib/guestSession.ts");
+  const batch = Array.from({ length: 200 }, (_, i) => ({ ...trade, id: String(i) }));
+  assert.ok(writeTransientGuestTrades(batch));
+  assert.equal(writeTransientGuestTrades([trade, ...batch]), false);
+  assert.deepEqual(readTransientGuestTrades(), batch);
+  clearTransientGuestTrades();
+});

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
+import GuestJournal, { blankNote } from "@/components/GuestJournal";
+import type { ResearchItem } from "@/lib/types";
+import type { StoredTradeDraft } from "@/lib/tradeDraft";
 import TradeReviewQueue from "@/components/TradeReviewQueue";
 import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
@@ -163,18 +166,40 @@ function PublicWorkspace() {
   const [authOpen, setAuthOpen] = useState(false);
   const [legalPanel, setLegalPanel] = useState<"privacy" | "terms" | null>(null);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
+  const draftRef = useRef<StoredTradeDraft | null>(null);
+  const guestDraft = useMemo(() => ({
+    read: () => draftRef.current,
+    write: (value: StoredTradeDraft | null) => { draftRef.current = value; },
+  }), []);
   const [guestMode, setGuestMode] = useState(false);
   const [guestTutorialOpen, setGuestTutorialOpen] = useState(false);
   const [guestFeedbackOpen, setGuestFeedbackOpen] = useState(false);
-  const [openTradeAfterGuestTutorial, setOpenTradeAfterGuestTutorial] = useState(false);
+  const [destination, setDestination] = useState<string | null>(null);
+  const [guestNotes, setGuestNotes] = useState([blankNote]);
+  const [noteIndex, setNoteIndex] = useState(0);
+  const [ideas, setIdeas] = useState<ResearchItem[]>([]);
+  const [paperCapital, setPaperCapital] = useState(25);
+  const [inspect, setInspect] = useState<Trade | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [recap, setRecap] = useState(false);
   const [demoVisible, setDemoVisible] = useState(true);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [guestTrades, setGuestTrades] = useState<Trade[]>(() => readTransientGuestTrades());
   const [solPrice, setSolPrice] = useState(0);
   const demoTrades = useMemo(() => buildDemoTrades(), []);
-  const activeTrades = guestMode
-    ? guestTutorialOpen && guestTrades.length === 0 ? demoTrades : guestTrades
-    : demoVisible ? demoTrades : [];
+  const preview = demoVisible || guestTutorialOpen;
+  const activeTrades = preview ? demoTrades : guestMode ? guestTrades : [];
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('[role="dialog"]') && !palette) return;
+      event.preventDefault();
+      setPalette(!palette);
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [palette]);
 
   useEffect(() => {
     // Remove temporary data written by older builds. The current guest session
@@ -203,14 +228,14 @@ function PublicWorkspace() {
   }, []);
 
   const requestPersonalAction = () => {
-    if (guestMode) setTradeModalOpen(true);
+    if (guestMode) { setPublicDemoVisible(false); setTradeModalOpen(true); }
     else {
       setAccessChoicePurpose("trade");
       setAccessChoiceOpen(true);
     }
   };
   const requestAccountFeature = () => {
-    if (guestMode) return;
+    if (guestMode) { openAuth("signin"); return; }
     setAccessChoicePurpose("feature");
     setAccessChoiceOpen(true);
   };
@@ -221,7 +246,8 @@ function PublicWorkspace() {
     }
     setGuestFeedbackOpen(false);
     setCurrentTab("dashboard");
-    setOpenTradeAfterGuestTutorial(false);
+    setAccessChoicePurpose("entry");
+    setDestination(null);
     setGuestTutorialOpen(true);
   };
   const setPublicDemoVisible = (visible: boolean) => {
@@ -232,13 +258,24 @@ function PublicWorkspace() {
     setGuestMode(true);
     setPublicDemoVisible(false);
     setAccessChoiceOpen(false);
-    setOpenTradeAfterGuestTutorial(accessChoicePurpose === "trade");
+
     setGuestTutorialOpen(true);
   };
+  const finishGuestTour = () => {
+    setGuestTutorialOpen(false);
+    setGuestFeedbackOpen(false);
+    if (destination) setCurrentTab(destination);
+    if (accessChoicePurpose === "trade") setTradeModalOpen(true);
+    setAccessChoicePurpose("entry");
+    setDestination(null);
+  };
   const closeAccessChoice = () => {
+    setDestination(null);
+    setAccessChoicePurpose("entry");
     setAccessChoiceOpen(false);
   };
   const openAuth = (mode: "signin" | "signup") => {
+    setDestination(null);
     setAuthMode(mode);
     setAccessChoiceOpen(false);
     setAuthOpen(true);
@@ -246,13 +283,22 @@ function PublicWorkspace() {
   const addGuestTrade = (trade: Trade) => {
     const next = [trade, ...guestTrades];
     if (!writeTransientGuestTrades(next)) {
-      showToast("Guest trade could not be stored", "error", "This tab may be out of temporary browser storage.");
       return false;
     }
     setGuestTrades(next);
     return true;
   };
   const deleteGuestData = () => {
+    const notes = guestNotes.filter(note => note.title || note.text || note.tradeId).length;
+    if (!window.confirm(`Delete all guest data in this tab? This removes ${guestTrades.length} trades, ${notes} notes, ${ideas.length} research entries, any unfinished drafts and your practice balance. This cannot be undone.`)) return;
+    guestDraft.write(null);
+    setGuestNotes([blankNote]);
+    setNoteIndex(0);
+    setPaperCapital(25);
+    setIdeas([]);
+    setCurrentTab("dashboard");
+    setDestination(null);
+    setPublicDemoVisible(false);
     clearGuestTrades(window.sessionStorage);
     clearTransientGuestTrades();
     setGuestTrades([]);
@@ -261,24 +307,30 @@ function PublicWorkspace() {
   };
   const navigate = (tab: string) => {
     if (guestMode || ["dashboard", "journal", "statistics", "guide", "support"].includes(tab)) setCurrentTab(tab);
-    else requestAccountFeature();
+    else { setDestination(tab); requestAccountFeature(); }
   };
 
   return (
     <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
-      <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={requestAccountFeature} onOpenDailyRecap={requestAccountFeature} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestAccountFeature()} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
+      <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={() => setPalette(true)} onOpenDailyRecap={() => setRecap(true)} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestAccountFeature()} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
       <main className="mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-16 pt-20 md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)] md:pr-8 lg:pr-10 xl:pr-12">
         <div className={`public-session-banner mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${guestMode ? "guest-session-banner border-amber-300 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
-          <div><strong>{guestMode ? "Temporary guest session" : "Explore before signing in"}</strong><span className="ml-2">{guestMode ? "Entries disappear when this page is refreshed or closed." : "Demo information is fictional and is never saved."}</span></div>
-          <div className="flex gap-2">{guestMode && <button type="button" onClick={deleteGuestData} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100">Delete guest data</button>}<button type="button" onClick={() => openAuth(guestMode ? "signup" : "signin")} className="rounded-lg bg-[#1a73ca] px-3 py-1.5 font-semibold text-white hover:bg-[#155fa8]">{guestMode ? "Create account and keep my work" : "Sign in"}</button></div>
+          <div><strong>{guestMode ? "Temporary guest session" : "Explore before signing in"}</strong><span className="ml-2">{guestMode ? "Only saved trades can be imported. Download notes and research before signing in. Refreshing or closing clears this tab." : "Demo information is fictional and is never saved."}</span></div>
+          <div className="flex gap-2">{guestMode && <button type="button" onClick={deleteGuestData} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100">Delete guest data</button>}<button type="button" onClick={() => openAuth(guestMode ? "signup" : "signin")} className="rounded-lg bg-[#1a73ca] px-3 py-1.5 font-semibold text-white hover:bg-[#155fa8]">{guestMode ? "Create account and keep my trades" : "Sign in"}</button></div>
         </div>
-        {currentTab === "dashboard" && <DashboardView trades={activeTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} onNavigateTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenRuleEditor={requestAccountFeature} onOpenGoalEditor={requestAccountFeature} onOpenDailyRecap={requestAccountFeature} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} loading={false} solPrice={solPrice} preferencesStorageKey="memecoin_journal_public_dashboard_cards" onSelectTrade={() => undefined} demoMode={!guestMode && demoVisible} onDemoModeChange={setPublicDemoVisible} />}
-        {currentTab === "journal" && <TradeJournalView userId="guest-session" trades={activeTrades} solPrice={solPrice} onOpenNewTrade={requestPersonalAction} onTradeDeleted={() => undefined} onOpenEditTrade={requestAccountFeature} onSelectTrade={() => undefined} readOnly />}
-        {currentTab === "daily-journal" && <DailyJournalView userId="guest-session" trades={activeTrades} tutorialMode />}
-        {currentTab === "wallets" && <WalletsView trades={activeTrades} solPrice={solPrice} />}
-        {currentTab === "statistics" && <StatisticsView trades={activeTrades} solPrice={solPrice} onSelectTrade={() => undefined} />}
-        {currentTab === "research" && <ResearchView userId="guest-session" trades={activeTrades} />}
-        {currentTab === "ai-coach" && <AiCoachView trades={activeTrades} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} />}
+        {guestMode && demoVisible && !guestTutorialOpen && <div className="mb-4 flex items-center justify-between rounded-xl border p-3 text-xs">
+          Fictional demo trades are showing. Your guest trades are kept separately.
+          <button onClick={() => setPublicDemoVisible(false)} className="font-semibold underline">Show my guest trades</button>
+        </div>}
+        {currentTab === "dashboard" && <DashboardView trades={activeTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} onNavigateTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenRuleEditor={requestAccountFeature} onOpenGoalEditor={requestAccountFeature} onOpenDailyRecap={() => setRecap(true)} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} loading={false} solPrice={solPrice} preferencesStorageKey="memecoin_journal_public_dashboard_cards" onSelectTrade={setInspect} demoMode={demoVisible} onDemoModeChange={setPublicDemoVisible} />}
+        {currentTab === "journal" && <TradeJournalView userId="guest-session" trades={activeTrades} solPrice={solPrice} onOpenNewTrade={requestPersonalAction} onTradeDeleted={() => undefined} onOpenEditTrade={requestAccountFeature} onSelectTrade={setInspect} readOnly />}
+        {currentTab === "daily-journal" && (guestTutorialOpen
+          ? <DailyJournalView userId="guest-session" trades={activeTrades} tutorialMode />
+          : <GuestJournal notes={guestNotes} trades={guestTrades} index={noteIndex} select={setNoteIndex} change={setGuestNotes} />)}
+        {currentTab === "wallets" && <WalletsView trades={activeTrades} solPrice={solPrice} guestCapital={paperCapital} onGuestCapital={setPaperCapital} onRequestSignIn={() => openAuth("signin")} />}
+        {currentTab === "statistics" && <StatisticsView trades={activeTrades} solPrice={solPrice} onSelectTrade={setInspect} />}
+        {currentTab === "research" && <ResearchView userId="guest-session" trades={guestTrades} guestItems={ideas} onGuestItems={setIdeas} />}
+        {currentTab === "ai-coach" && <AiCoachView onRequestSignIn={() => openAuth("signin")} trades={activeTrades} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} />}
         {currentTab === "guide" && <GuideView onStartTour={startGuestTour} />}
         {currentTab === "support" && <SupportView />}
         <footer className="mt-10 border-t border-[#e9e9e7] py-4 text-xs text-[#787774]">
@@ -295,8 +347,13 @@ function PublicWorkspace() {
       {accessChoiceOpen && <AccessChoiceModal onClose={closeAccessChoice} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
       {authOpen && <AuthModal key={authMode} initialMode={authMode} onClose={() => setAuthOpen(false)} onOpenLegal={setLegalPanel} />}
       <LegalModal kind={legalPanel} onClose={() => setLegalPanel(null)} onChange={setLegalPanel} />
-      {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
-      {guestTutorialOpen && <WelcomeTourModal isOpen onClose={() => { setGuestTutorialOpen(false); setGuestFeedbackOpen(false); if (openTradeAfterGuestTutorial) setTradeModalOpen(true); }} onComplete={() => { setGuestTutorialOpen(false); setGuestFeedbackOpen(false); if (openTradeAfterGuestTutorial) setTradeModalOpen(true); }} onNavigateTab={navigate} />}
+      {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode guestDraft={guestDraft} initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
+      {guestTutorialOpen && <WelcomeTourModal guest isOpen onClose={finishGuestTour} onComplete={finishGuestTour} onNavigateTab={navigate} />}
+      {inspect && <TradeDetailDrawer trade={inspect} isOpen readOnly allTrades={activeTrades} onSelectRelatedTrade={setInspect}
+        onClose={() => setInspect(null)} solPrice={solPrice} />}
+      {recap && <DailyRecapModal isOpen onClose={() => setRecap(false)} trades={activeTrades} solPrice={solPrice} />}
+      {palette && <CommandPaletteModal isOpen onClose={() => setPalette(false)} onNavigateTab={navigate}
+        onOpenNewTrade={requestPersonalAction} trades={activeTrades} onSelectTrade={setInspect} />}
       {guestFeedbackOpen && <FeedbackModal isOpen onClose={() => setGuestFeedbackOpen(false)} user={null} currentSection={currentTab} onRequestSignIn={() => { setGuestFeedbackOpen(false); openAuth("signin"); }} />}
     </div>
   );

@@ -205,16 +205,57 @@ export function getTradeCreateValidationError(
   return null;
 }
 
-export function summarizeTradeFills(fills: TradeFill[]) {
-  const safeFills = fills.filter((fill) =>
-    (fill.side === "entry" || fill.side === "exit") &&
-    Number.isFinite(fill.quoteAmount) && fill.quoteAmount >= 0 &&
-    Number.isFinite(fill.feeSol) && fill.feeSol >= 0
-  );
-  const boughtQuote = safeFills.filter((fill) => fill.side === "entry").reduce((sum, fill) => sum + fill.quoteAmount, 0);
-  const soldQuote = safeFills.filter((fill) => fill.side === "exit").reduce((sum, fill) => sum + fill.quoteAmount, 0);
-  const feesSol = safeFills.reduce((sum, fill) => sum + fill.feeSol, 0);
-  return { boughtQuote, soldQuote, pnlQuote: soldQuote - boughtQuote, feesSol };
+// Keep calculation noise out of auto-filled fields without rounding typed values to display precision.
+export function calculatedAmount(value: number) {
+  return Number(value.toPrecision(15));
+}
+
+export function manualTokenIdentity(input: string, name: string, ticker: string) {
+  const value = input.trim();
+  const mint = value.match(SOLANA_ADDRESS_PATTERN)?.[0] === value && value.length > 0;
+  const label = name.trim() || (mint ? value.slice(0, 5) + "…" + value.slice(-4) : value);
+  return {
+    ca: mint ? value : "",
+    name: label,
+    symbol: (ticker.trim() || label).replace(/^\$+/, "").toUpperCase().slice(0, 40),
+  };
+}
+
+export function fillClosureError(fills: TradeFill[], remaining: string, zeroConfirmed: boolean) {
+  if (!fills.length) return null;
+  if (!fills.some(fill => fill.side === "entry") || !fills.some(fill => fill.side === "exit")) {
+    return "Add both an entry and an exit before closing the position.";
+  }
+  if (!/^0+(?:\.0+)?$/.test(remaining.trim())) {
+    return "Enter 0% only after the final exit. Open positions cannot count toward realized profit.";
+  }
+  if (fills.some(fill => !Number.isFinite(fill.quoteAmount) || fill.quoteAmount < 0 ||
+    (fill.side === "entry" && !fill.quoteAmount) || !Number.isFinite(fill.feeSol) || fill.feeSol < 0)) {
+    return "Check each fill amount and fee. Entries must be greater than zero.";
+  }
+  if (!zeroConfirmed && fills.some(fill => fill.side === "exit" && fill.quoteAmount === 0)) {
+    return "Confirm the zero-proceeds exit or enter the amount received.";
+  }
+  return null;
+}
+
+// Manual fills contain gross quote amounts and additional fees in SOL.
+// Receipt-backed trades already have a net result and never use this calculation.
+export function summarizeTradeFills(fills: TradeFill[], quotePerSol = 1) {
+  let boughtQuote = 0, soldQuote = 0, feesSol = 0;
+  for (const fill of fills) {
+    if (fill.side === "entry") boughtQuote += fill.quoteAmount;
+    else soldQuote += fill.quoteAmount;
+    feesSol += fill.feeSol;
+  }
+  boughtQuote = calculatedAmount(boughtQuote);
+  soldQuote = calculatedAmount(soldQuote);
+  feesSol = calculatedAmount(feesSol);
+  const gross = calculatedAmount(soldQuote - boughtQuote);
+  const costs = calculatedAmount(feesSol * quotePerSol);
+  const pnlQuote = Math.abs(gross - costs) <= Number.EPSILON * 4 * Math.max(boughtQuote, soldQuote, costs)
+    ? 0 : calculatedAmount(gross - costs);
+  return { boughtQuote, soldQuote, pnlQuote, feesSol };
 }
 
 function parseOptionalAmount(value: string): number | undefined {

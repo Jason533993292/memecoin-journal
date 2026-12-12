@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildTradeAmounts, calculateTradePnl, isValidSolAmount, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, summarizeTradeFills, getTradeCreateValidationError } from "../src/lib/tradeInput.ts";
+import { calculatedAmount, manualTokenIdentity, fillClosureError, buildTradeAmounts, calculateTradePnl, isValidSolAmount, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, summarizeTradeFills, getTradeCreateValidationError } from "../src/lib/tradeInput.ts";
 
 const DIGIT_HEAVY_ADDRESS = "So11111111111111111111111111111111111111112";
 
@@ -107,7 +107,7 @@ test("partial fills derive entry, exit, pnl and total SOL fees without losing fi
   assert.deepEqual(summarizeTradeFills(fills), {
     boughtQuote: 1.5,
     soldQuote: 2.1,
-    pnlQuote: 0.6000000000000001,
+    pnlQuote: 0.594,
     feesSol: 0.006,
   });
 });
@@ -116,4 +116,34 @@ test("trade validation rejects malformed or excessive partial fills", () => {
   const base = { ca: "", name: "Token", symbol: "TOK", wallet: "Main", result: "Win", setupType: "Breakout", boughtSol: 1, pnlSol: 0.2, pnlUsd: 20, mistakes: [], notes: "", createdAt: 1 };
   assert.match(getTradeCreateValidationError({ ...base, fills: [{ id: "x", side: "bad", quoteAmount: 1, feeSol: 0, executedAt: 1 }] }) || "", /entry or exit/i);
   assert.match(getTradeCreateValidationError({ ...base, fills: Array.from({ length: 101 }, (_, index) => ({ id: String(index), side: "entry", quoteAmount: 1, feeSol: 0, executedAt: 1 })) }) || "", /up to 100/i);
+});
+
+const sampleFills = [
+  { id: "in", side: "entry" as const, quoteAmount: 1, feeSol: 0.01, executedAt: 1 },
+  { id: "out", side: "exit" as const, quoteAmount: 1.01, feeSol: 0.01, executedAt: 2 },
+];
+
+test("closing manual fills requires explicit zero remaining and both sides", () => {
+  for (const value of ["", " ", "50", ".", "0.1"]) assert.ok(fillClosureError(sampleFills, value, false));
+  assert.equal(fillClosureError(sampleFills, "0.00", false), null);
+  for (const fill of sampleFills) assert.ok(fillClosureError([fill], "0", true));
+  const zeroExit = [sampleFills[0], { ...sampleFills[1], quoteAmount: 0 }];
+  assert.ok(fillClosureError(zeroExit, "0", false));
+  assert.equal(fillClosureError(zeroExit, "0", true), null);
+});
+
+test("gross fills subtract additional SOL fees once in the chosen quote currency", () => {
+  assert.deepEqual(summarizeTradeFills(sampleFills), { boughtQuote: 1, soldQuote: 1.01, pnlQuote: -0.01, feesSol: 0.02 });
+  const usd = sampleFills.map(f => ({ ...f, quoteAmount: f.quoteAmount * 100 }));
+  assert.equal(summarizeTradeFills(usd, 100).pnlQuote, -1);
+  assert.equal(summarizeTradeFills(usd, 50).pnlQuote, 0);
+  assert.equal(calculatedAmount(0.8 - 1), -0.2);
+  assert.equal(calculatedAmount(-0.076488151), -0.076488151);
+});
+
+test("guest token names remain distinct from mint addresses and ticker overrides", () => {
+  assert.deepEqual(manualTokenIdentity("Alpha", "", ""), { ca: "", name: "Alpha", symbol: "ALPHA" });
+  assert.deepEqual(manualTokenIdentity(DIGIT_HEAVY_ADDRESS, "Beta Coin", "$beta"), {
+    ca: DIGIT_HEAVY_ADDRESS, name: "Beta Coin", symbol: "BETA",
+  });
 });

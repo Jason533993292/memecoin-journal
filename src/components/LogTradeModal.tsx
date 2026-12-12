@@ -35,14 +35,15 @@ import {
   DURATION_PRESETS,
 } from "../lib/constants";
 import { compressImage, formatSol } from "../lib/utils";
-import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, summarizeTradeFills } from "../lib/tradeInput";
+import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, calculatedAmount, manualTokenIdentity } from "../lib/tradeInput";
 import BetaBadge from "./BetaBadge";
 import { useAuth } from "../context/AuthContext";
 import { parseLocalStorageValue, useLocalStorageValue, writeLocalStorageValue } from "../lib/useLocalStorage";
 import { lookupTokenMetadata } from "../lib/tokenLookupClient";
 import { listSupabaseResearch, saveSupabaseTrade, usesSupabaseJournal } from "../lib/journalBackend";
 import { stripUndefinedFields } from "../lib/firestoreSanitize";
-import { hasMeaningfulTradeDraft, parseStoredTradeDraft, TRADE_DRAFT_VERSION, tradeDraftStorageKey, type TradeDraftData } from "../lib/tradeDraft";
+import { hasMeaningfulTradeDraft, parseStoredTradeDraft, TRADE_DRAFT_VERSION, tradeDraftStorageKey, type TradeDraftData, type StoredTradeDraft } from "../lib/tradeDraft";
+import { useTradeFills } from "./useTradeFills";
 import TradeFillsEditor from "./TradeFillsEditor";
 
 // Re-export for backward compatibility
@@ -58,6 +59,7 @@ interface LogTradeModalProps {
   onClonePreviousTrade?: () => void;
   canClonePreviousTrade?: boolean;
   guestMode?: boolean;
+  guestDraft?: { read: () => StoredTradeDraft | null; write: (draft: StoredTradeDraft | null) => void };
   onGuestTradeLogged?: (trade: Trade) => boolean;
 }
 
@@ -78,6 +80,7 @@ export default function LogTradeModal({
   onClonePreviousTrade,
   canClonePreviousTrade = false,
   guestMode = false,
+  guestDraft,
   onGuestTradeLogged,
 }: LogTradeModalProps) {
   const { showToast } = useToast();
@@ -89,6 +92,8 @@ export default function LogTradeModal({
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [ca, setCa] = useState(initialData?.ca || "");
+  const [manualName, setManualName] = useState("");
+  const [manualSymbol, setManualSymbol] = useState("");
   const [loadingToken, setLoadingToken] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fetchError, setFetchError] = useState("");
@@ -113,7 +118,7 @@ export default function LogTradeModal({
   const initialSetup = initialData?.setupType || "Breakout / ATH Push";
   const isKnownInitialSetup = COMMON_SETUPS.includes(initialSetup);
   const [wallet, setWallet] = useState(initialData?.wallet || "Paper");
-  const [result, setResult] = useState<"Win" | "Loss" | "BE" | "">(initialData?.result || "");
+  const [manualResult, setResult] = useState<"Win" | "Loss" | "BE" | "">(initialData?.result || "");
   const [setupType, setSetupType] = useState<string>(isKnownInitialSetup ? initialSetup : "Custom");
   const [customSetup, setCustomSetup] = useState(isKnownInitialSetup ? "" : initialSetup);
   const [durationMinutes, setDurationMinutes] = useState<number | undefined>(initialData?.durationMinutes ?? 15);
@@ -121,7 +126,7 @@ export default function LogTradeModal({
 
   // Financial fields
   const [initialRiskSol, setInitialRiskSol] = useState(initialData?.initialRiskSol ? String(initialData.initialRiskSol) : "");
-  const [feesSol, setFeesSol] = useState(initialData?.feesSol ? String(initialData.feesSol) : "");
+  const [manualFeesSol, setFeesSol] = useState(initialData?.feesSol ? String(initialData.feesSol) : "");
   const [stopPrice, setStopPrice] = useState(initialData?.stopPrice ? String(initialData.stopPrice) : "");
   const [entryLiquidityUsd, setEntryLiquidityUsd] = useState(initialData?.entryLiquidityUsd ? String(initialData.entryLiquidityUsd) : "");
   const [exitLiquidityUsd, setExitLiquidityUsd] = useState(initialData?.exitLiquidityUsd ? String(initialData.exitLiquidityUsd) : "");
@@ -133,10 +138,22 @@ export default function LogTradeModal({
   const [venue, setVenue] = useState(initialData?.venue || "");
   const [otherQuoteSymbol, setOtherQuoteSymbol] = useState(initialData?.quoteCurrency === "OTHER" ? initialData.quoteSymbol || "" : "");
   const [otherVenue, setOtherVenue] = useState("");
-  const [boughtQuote, setBoughtQuote] = useState(initialData?.boughtQuote != null ? String(initialData.boughtQuote) : initialData?.boughtSol != null ? String(initialData.boughtSol) : "");
-  const [soldQuote, setSoldQuote] = useState(initialData?.soldQuote != null ? String(initialData.soldQuote) : initialData?.soldSol != null ? String(initialData.soldSol) : "");
-  const [pnlQuote, setPnlQuote] = useState(initialData?.pnlQuote != null ? String(initialData.pnlQuote) : initialData?.pnlSol != null ? String(initialData.pnlSol) : "");
-  const [fills, setFills] = useState<TradeFill[]>(initialData?.fills || []);
+  const [manualBoughtQuote, setBoughtQuote] = useState(initialData?.boughtQuote != null ? String(initialData.boughtQuote) : initialData?.boughtSol != null ? String(initialData.boughtSol) : "");
+  const [manualSoldQuote, setSoldQuote] = useState(initialData?.soldQuote != null ? String(initialData.soldQuote) : initialData?.soldSol != null ? String(initialData.soldSol) : "");
+  const [manualPnlQuote, setPnlQuote] = useState(initialData?.pnlQuote != null ? String(initialData.pnlQuote) : initialData?.pnlSol != null ? String(initialData.pnlSol) : "");
+  const solUsdRateAtTrade = initialData?.solUsdRate ?? solPrice;
+  const activeQuoteRate = quoteCurrency === "SOL"
+    ? solUsdRateAtTrade
+    : Number(quoteUsdRate || defaultQuoteUsdRate(quoteCurrency || "SOL", solPrice));
+  const position = useTradeFills(initialData, false, quoteCurrency === "SOL" ? 1 : solUsdRateAtTrade / activeQuoteRate);
+  const { fills, summary, remaining: remainingPct, setRemaining: setRemainingPct, setFills } = position;
+  const boughtQuote = summary ? String(summary.boughtQuote) : manualBoughtQuote;
+  const soldQuote = summary ? String(summary.soldQuote) : manualSoldQuote;
+  const feesSol = summary ? String(summary.feesSol) : manualFeesSol;
+  const pnlQuote = summary ? (Number.isFinite(summary.pnlQuote) ? String(summary.pnlQuote) : "") : manualPnlQuote;
+  const result = position.result ?? manualResult;
+  const amountsLocked = fills.length > 0 || position.receipt;
+
 
   // Screenshot / Chart attachment
   const [screenshotUrl, setScreenshotUrl] = useState<string>("");
@@ -156,7 +173,6 @@ export default function LogTradeModal({
   }, [storedCustomTags]);
 
   const [notes, setNotes] = useState(initialData?.notes ? `${initialData.walletSourceSignatures?.length ? "" : "[Clone] "}${initialData.notes}` : "");
-  const [remainingPct, setRemainingPct] = useState("");
   const [lockedAt, setLockedAt] = useState("");
   const [planFields, setPlanFields] = useState(["", "", "", ""]);
   const planLabels = ["Thesis", "Exit target", "Invalidation", "Why this size?"];
@@ -179,10 +195,11 @@ export default function LogTradeModal({
 
   const clearDraft = useCallback(() => {
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    guestDraft?.write(null);
     if (draftKey) writeLocalStorageValue(draftKey, null);
     setDraftStatus("idle");
     setDraftSavedAt(null);
-  }, [draftKey]);
+  }, [draftKey, guestDraft]);
 
   const requestDiscard = useCallback(() => {
     if (!discardArmed) {
@@ -195,11 +212,12 @@ export default function LogTradeModal({
   }, [clearDraft, discardArmed, onClose]);
 
   useEffect(() => {
-    if (!isOpen || !user || initialData) return;
-    const stored = parseStoredTradeDraft(window.localStorage.getItem(tradeDraftStorageKey(user.uid)));
+    if (!isOpen || initialData) return;
+    const stored = guestDraft ? guestDraft.read() : user ? parseStoredTradeDraft(window.localStorage.getItem(tradeDraftStorageKey(user.uid))) : null;
     const hydrateTimer = window.setTimeout(() => {
       if (stored && hasMeaningfulTradeDraft(stored.data)) {
         const draft = stored.data;
+        setManualName(draft.manualName ?? ""); setManualSymbol(draft.manualSymbol ?? "");
         setCa(draft.ca); setWallet(draft.wallet); setResult(draft.result); setSetupType(draft.setupType); setCustomSetup(draft.customSetup);
         setDurationMinutes(draft.durationMinutes); setTradedAtInput(draft.tradedAtInput); setInitialRiskSol(draft.initialRiskSol); setFeesSol(draft.feesSol);
         setStopPrice(draft.stopPrice); setEntryLiquidityUsd(draft.entryLiquidityUsd); setExitLiquidityUsd(draft.exitLiquidityUsd);
@@ -217,11 +235,15 @@ export default function LogTradeModal({
       setDraftHydrated(true);
     }, 0);
     return () => window.clearTimeout(hydrateTimer);
-  }, [initialData, isOpen, user]);
+  }, [initialData, isOpen, user, guestDraft, setFills, setRemainingPct]);
 
   useEffect(() => {
-    if (!draftHydrated || !isOpen || !user || initialData) return;
-    const data: TradeDraftData = { remainingPct, lockedAt, planFields, ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
+    if (!draftHydrated || !isOpen || (!user && !guestDraft) || initialData) return;
+    const data: TradeDraftData = { manualName, manualSymbol, remainingPct, lockedAt, planFields, ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
+    if (guestDraft) {
+      guestDraft.write(hasMeaningfulTradeDraft(data) ? { version: TRADE_DRAFT_VERSION, savedAt: Date.now(), data } : null);
+      return;
+    }
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     if (!hasMeaningfulTradeDraft(data)) {
       writeLocalStorageValue(draftKey, null);
@@ -236,7 +258,7 @@ export default function LogTradeModal({
       setDraftStatus(saved ? (navigator.onLine ? "saved" : "offline") : "error");
     }, 450);
     return () => { if (draftTimerRef.current) clearTimeout(draftTimerRef.current); };
-  }, [remainingPct, lockedAt, planFields, boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, pnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
+  }, [guestDraft, manualName, manualSymbol, remainingPct, lockedAt, planFields, boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, pnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -285,8 +307,8 @@ export default function LogTradeModal({
   const parseQuickPaste = (value: string) => {
     setQuickPaste(value);
     const parsed = parseQuickTradePaste(value);
-    if (parsed.contractAddress) setCa(parsed.contractAddress);
-    if (parsed.bought && parsed.sold) syncQuoteAmounts(parsed.bought, parsed.sold, String(Number(parsed.sold) - Number(parsed.bought)));
+    if (parsed.contractAddress) handleCaChange(parsed.contractAddress);
+    if (parsed.bought && parsed.sold) syncQuoteAmounts(parsed.bought, parsed.sold, String(calculatedAmount(Number(parsed.sold) - Number(parsed.bought))));
   };
 
   const attachImage = useCallback(async (rawUrl: string) => {
@@ -400,7 +422,7 @@ export default function LogTradeModal({
     setFetchError("");
     tokenLookupRef.current += 1;
     if (caDebounceRef.current) clearTimeout(caDebounceRef.current);
-    if (val.trim().length >= 32 && val.trim().length <= 44) {
+    if (!guestMode && val.trim().length >= 32 && val.trim().length <= 44) {
       caDebounceRef.current = setTimeout(() => {
         fetchTokenData(val.trim());
       }, 450);
@@ -423,10 +445,6 @@ export default function LogTradeModal({
     void fetchTokenData(thesis.ca);
   };
 
-  const solUsdRateAtTrade = initialData?.solUsdRate ?? solPrice;
-  const activeQuoteRate = quoteCurrency === "SOL"
-    ? Number(quoteUsdRate || solUsdRateAtTrade)
-    : Number(quoteUsdRate || defaultQuoteUsdRate(quoteCurrency || "SOL", solPrice));
   const syncQuoteAmounts = (bought: string, sold: string, pnl: string) => {
     setBoughtQuote(bought); setSoldQuote(sold); setPnlQuote(pnl);
     if (!bought.trim() || !pnl.trim()) return;
@@ -438,12 +456,11 @@ export default function LogTradeModal({
     setResult(base.pnlSol > 0.005 ? "Win" : base.pnlSol < -0.005 ? "Loss" : "BE");
   };
 
-  const updateFills = (nextFills: TradeFill[]) => {
-    setFills(nextFills);
-    if (!nextFills.length) return;
-    const summary = summarizeTradeFills(nextFills);
-    syncQuoteAmounts(String(summary.boughtQuote), String(summary.soldQuote), String(summary.pnlQuote));
-    setFeesSol(String(summary.feesSol));
+  const updateFills = (next: TradeFill[]) => {
+    position.update(next);
+    if (!next.length) {
+      setBoughtQuote(""); setSoldQuote(""); setPnlQuote(""); setFeesSol("");
+    }
   };
 
   // Image Upload / Drag & Drop Handler with compression
@@ -528,11 +545,11 @@ export default function LogTradeModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (fills.length && (Number(remainingPct) !== 0 || !fills.some(fill => fill.side === "exit"))) {
-      showToast("Position still open", "info", "Keep this draft until the last exit, then set the remaining percentage to zero.");
+    if (position.issue) {
+      showToast("Check the position", "info", position.issue);
       return;
     }
-    if (!tokenData && !ca) {
+    if (!tokenData && !ca.trim() && !manualName.trim()) {
       showToast("Please enter a valid Contract Address or Token Name.", "error");
       return;
     }
@@ -568,9 +585,8 @@ export default function LogTradeModal({
       if (!user && !guestMode) throw new Error("Please sign in before saving a trade.");
 
       const tradeDocument = {
-        ca: ca.trim(),
-        name: tokenData?.name || "Custom Token",
-        symbol: tokenData?.symbol || "MEME",
+        ...(tokenData ? { ca: ca.trim(), name: tokenData.name, symbol: tokenData.symbol } :
+          manualTokenIdentity(ca, manualName, manualSymbol)),
         wallet,
         result,
         setupType: finalSetup,
@@ -635,7 +651,7 @@ export default function LogTradeModal({
           id: crypto.randomUUID(),
           date: tradedAt,
         } as Trade);
-        if (!stored) throw new Error("This tab could not store another guest trade. Remove a guest trade or create an account to keep your work.");
+        if (!stored) throw new Error("This tab could not store another guest trade. The guest limit is 200 trades. Your existing trades are safe. Create an account to keep them.");
       } else if (!user) {
         throw new Error("Please sign in before saving a trade.");
       } else if (usesSupabaseJournal()) {
@@ -652,8 +668,8 @@ export default function LogTradeModal({
         guestMode ? "Trade saved in this tab" : "Trade saved to Cloud",
         "success",
         guestMode
-          ? `${tokenData?.name || "Token"} is temporary and will be removed when this tab closes.`
-          : `${tokenData?.name || "Token"} logged (${quoteBase.pnlSol >= 0 ? "+" : ""}${formatSol(quoteBase.pnlSol)} SOL)`
+          ? `${tradeDocument.name} is temporary and will be removed when this tab closes.`
+          : `${tradeDocument.name} logged (${quoteBase.pnlSol >= 0 ? "+" : ""}${formatSol(quoteBase.pnlSol)} SOL)`
       );
       onTradeLogged();
       onClose();
@@ -689,8 +705,8 @@ export default function LogTradeModal({
               <p className="text-xs text-[#787774]">Record entry, chart screenshot, setup strategy & discipline tags.</p>
               {!initialData && <div role="status" aria-live="polite" className={`mt-1.5 flex items-center gap-1 text-[10px] ${draftStatus === "error" || draftStatus === "offline" ? "text-amber-700" : "text-[#787774]"}`}>
                 {draftStatus === "offline" ? <CloudOff size={11}/> : <CloudCheck size={11}/>}
-                <span>{draftStatus === "restored" ? "Recovered browser draft" : draftStatus === "saving" ? "Saving draft…" : draftStatus === "saved" ? `Draft saved in this browser${draftSavedAt ? ` · ${new Date(draftSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : draftStatus === "offline" ? "Offline · draft saved in this browser" : draftStatus === "error" ? "Draft could not be saved in this browser" : "Draft recovery ready"}</span>
-                {(draftStatus === "restored" || draftStatus === "saved" || draftStatus === "offline") && <button type="button" onClick={requestDiscard} className="ml-1 font-semibold text-rose-600 hover:text-rose-700 hover:underline">{discardArmed ? "Are you sure?" : "Discard"}</button>}
+                <span>{guestDraft ? "Draft kept in this tab until refresh or close" : draftStatus === "restored" ? "Recovered browser draft" : draftStatus === "saving" ? "Saving draft…" : draftStatus === "saved" ? `Draft saved in this browser${draftSavedAt ? ` · ${new Date(draftSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : draftStatus === "offline" ? "Offline · draft saved in this browser" : draftStatus === "error" ? "Draft could not be saved in this browser" : "Draft recovery ready"}</span>
+                {(guestDraft || draftStatus === "restored" || draftStatus === "saved" || draftStatus === "offline") && <button type="button" onClick={requestDiscard} className="ml-1 font-semibold text-rose-600 hover:text-rose-700 hover:underline">{discardArmed ? "Are you sure?" : "Discard"}</button>}
               </div>}
             </div>
           </div>
@@ -723,8 +739,8 @@ export default function LogTradeModal({
             {/* Contract Address Input */}
             <div>
               <label className="block font-medium text-[#787774] mb-1.5 flex items-center justify-between">
-                <span>Solana Contract Address (CA)</span>
-                <span className="flex items-center gap-1.5 text-[11px] text-[#2383e2]">Autofetches via DexScreener <BetaBadge /></span>
+                <span>Solana contract address or token name</span>
+                {!guestMode && <span className="flex items-center gap-1.5 text-[11px] text-[#2383e2]">Autofetches via DexScreener <BetaBadge /></span>}
               </label>
               <div className="flex gap-2">
                 <input
@@ -732,10 +748,10 @@ export default function LogTradeModal({
                   aria-label="Solana Contract Address"
                   value={ca}
                   onChange={(e) => handleCaChange(e.target.value)}
-                  placeholder="Paste Solana token mint address (e.g. 95pCcNPexz8...)"
+                  placeholder="Paste a mint address or enter a name" maxLength={64}
                   className="flex-1 bg-[#fbfbfa] border border-[#e3e2de] rounded-lg px-3 py-2 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] focus:bg-white transition-all font-mono"
                 />
-                <button
+                {!guestMode && <button
                   type="button"
                   aria-label="Look up token"
                   onClick={() => fetchTokenData()}
@@ -747,8 +763,14 @@ export default function LogTradeModal({
                   ) : (
                     <Search size={14} />
                   )}
-                </button>
+                </button>}
               </div>
+              {!tokenData && <div className="mt-2 grid grid-cols-2 gap-2">
+                <label>Token name<input className="mt-1 w-full rounded-lg border p-2" maxLength={120} value={manualName}
+                  onChange={event => setManualName(event.target.value)} placeholder="Optional display name" /></label>
+                <label>Ticker<input className="mt-1 w-full rounded-lg border p-2" maxLength={40} value={manualSymbol}
+                  onChange={event => setManualSymbol(event.target.value)} placeholder="Optional symbol" /></label>
+              </div>}
               {fetchError && (
                 <p className="text-rose-600 text-[11px] mt-1 flex items-center gap-1">
                   <AlertCircle size={12} /> {fetchError}
@@ -759,7 +781,7 @@ export default function LogTradeModal({
             <div className="rounded-lg border border-dashed border-[#cfd8e3] bg-blue-50/30 p-3">
               <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#37352f]">Quick paste (optional) <BetaBadge /></label>
               <textarea
-                value={quickPaste}
+                disabled={amountsLocked} value={quickPaste}
                 onChange={(e) => parseQuickPaste(e.target.value)}
                 placeholder="Paste address + bought/sold, e.g. 9x... bought 0.5 sold 0.8"
                 rows={2}
@@ -929,7 +951,7 @@ export default function LogTradeModal({
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setResult(r)}
+                    disabled={amountsLocked} onClick={() => setResult(r)}
                     className={`py-2 rounded-lg font-semibold text-xs transition-all border ${
                       result === r
                         ? r === "Win"
@@ -950,7 +972,7 @@ export default function LogTradeModal({
             <div className="space-y-3 p-3.5 bg-[#fbfbfa] border border-[#e9e9e7] rounded-xl">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 font-semibold text-xs text-[#37352f]">Financial Metrics <BetaBadge /></span>
-                <select aria-label="Trade quote currency" value={quoteCurrency || "SOL"} onChange={(e) => { const currency = e.target.value as NonNullable<Trade["quoteCurrency"]>; setQuoteCurrency(currency); const rate = currency === "SOL" ? initialData?.solUsdRate || solPrice : defaultQuoteUsdRate(currency, solPrice); setQuoteUsdRate(rate ? String(rate) : ""); }} className="rounded-md border border-[#e3e2de] bg-white px-2 py-1 text-xs">
+                <select disabled={position.receipt || (amountsLocked && !summary)} aria-label="Trade quote currency" value={quoteCurrency || "SOL"} onChange={(e) => { const currency = e.target.value as NonNullable<Trade["quoteCurrency"]>; setQuoteCurrency(currency); const rate = currency === "SOL" ? initialData?.solUsdRate || solPrice : defaultQuoteUsdRate(currency, solPrice); setQuoteUsdRate(rate ? String(rate) : ""); }} className="rounded-md border border-[#e3e2de] bg-white px-2 py-1 text-xs">
                   {QUOTE_CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                 </select>
               </div>
@@ -964,8 +986,8 @@ export default function LogTradeModal({
                     type="number"
                     aria-label={`Bought (${quoteCurrency})`}
                     step="any"
-                    value={boughtQuote}
-                    onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(Number(soldQuote) - Number(nextBought)) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
+                    readOnly={amountsLocked} value={boughtQuote}
+                    onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(calculatedAmount(Number(soldQuote) - Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
@@ -981,8 +1003,8 @@ export default function LogTradeModal({
                     type="number"
                     aria-label={`Sold (${quoteCurrency})`}
                     step="any"
-                    value={soldQuote}
-                    onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(Number(nextSold) - Number(boughtQuote)) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
+                    readOnly={amountsLocked} value={soldQuote}
+                    onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(calculatedAmount(Number(nextSold) - Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
@@ -997,7 +1019,7 @@ export default function LogTradeModal({
                     type="number"
                     aria-label={`Net P&L (${quoteCurrency})`}
                     step="any"
-                    value={pnlQuote}
+                    onWheel={e => e.currentTarget.blur()} readOnly={amountsLocked} value={pnlQuote}
                     onChange={(e) => syncQuoteAmounts(boughtQuote, soldQuote, e.target.value)}
                     placeholder={`Net amount in ${quoteCurrency}`}
                     className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:outline-none ${
@@ -1015,7 +1037,7 @@ export default function LogTradeModal({
                   {venue === "Other" && <input aria-label="Other trading venue" maxLength={80} value={otherVenue} onChange={(e) => setOtherVenue(e.target.value)} placeholder="Enter venue" className="mt-2 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f]" />}
                 </label>
                 <label className="text-[11px] text-[#787774]">USD value of 1 {quoteCurrency}
-                  <input type="number" min="0" step="any" value={quoteUsdRate} onChange={(e) => setQuoteUsdRate(e.target.value)} disabled={["SOL", "USD", "USDC", "USDT"].includes(quoteCurrency || "SOL")} className="mt-1 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f] disabled:bg-neutral-100" />
+                  <input type="number" min="0" step="any" value={quoteUsdRate} onChange={(e) => setQuoteUsdRate(e.target.value)} disabled={position.receipt || (amountsLocked && !summary) || ["SOL", "USD", "USDC", "USDT"].includes(quoteCurrency || "SOL")} className="mt-1 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f] disabled:bg-neutral-100" />
                   {quoteCurrency === "OTHER" && <input aria-label="Other currency ticker" maxLength={12} value={otherQuoteSymbol} onChange={(e) => setOtherQuoteSymbol(e.target.value)} placeholder="Currency ticker" className="mt-2 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f]" />}
                 </label>
               </div>
@@ -1023,7 +1045,7 @@ export default function LogTradeModal({
             </div>
 
             <details className="rounded-xl border border-[#e9e9e7] p-3">
-              <summary className="cursor-pointer font-semibold">Pre-trade plan {planFields.some(v => v.trim()) ? "· Draft" : "· Optional"}</summary>
+              <summary className="cursor-pointer font-semibold">Pre-trade plan {lockedAt ? "· Locked" : planFields.some(v => v.trim()) ? "· Draft" : "· Optional"}</summary>
               <p className="my-2">Your plan is frozen when you save the trade. Review it later in trade details.</p>
               <div className="grid gap-3 sm:grid-cols-2">{planLabels.map((label, index) =>
                 <label key={label}>{label}<textarea className="mt-1 block w-full rounded-lg border p-2" rows={2} maxLength={500}
@@ -1040,19 +1062,10 @@ export default function LogTradeModal({
                 <button type="button" className="mt-2 rounded-lg border px-3 py-2 disabled:opacity-50" disabled={!planFields.some(v => v.trim())}
                   onClick={() => setLockedAt(new Date().toISOString())}>Lock plan before exit</button>}
             </details>
-            {fills.length > 0 && <label className="block text-xs">
-              Remaining position (%) <input className="w-20 rounded border p-2" inputMode="decimal" placeholder="Optional"
-                value={remainingPct} onChange={event => {
-                  const value = event.target.value.replace(",", ".");
-                  if (/^\d{0,3}(\.\d*)?$/.test(value) && Number(value) <= 100) setRemainingPct(value);
-                }} />
-              <span role="status" className="ml-2">{Number(remainingPct) > 0 ? remainingPct + "% still held · Draft only" : remainingPct ? "Fully exited" : ""}</span>
-            </label>}
-            {fills.length > 0 && <p role="status" className="text-xs">
-              {fills.filter(f => f.side === "entry").length} entries · {fills.filter(f => f.side === "exit").length} exits ·
-              {" "}{fills.some(f => f.side === "exit") ? "Confirm the remaining balance before logging a completed trade. Cash amounts alone cannot establish the percentage sold." : "No exit recorded. Keep this as a draft while open."}
-            </p>}
-            <TradeFillsEditor fills={fills} quoteSymbol={quoteCurrency === "OTHER" ? otherQuoteSymbol || "OTHER" : quoteCurrency || "SOL"} onChange={updateFills} />
+            {position.receipt ? <p className="text-xs">Wallet receipt amounts already include the recorded costs. Net profit is preserved.</p> :
+            <TradeFillsEditor fills={fills} net={pnlQuote} remaining={remainingPct} onRemaining={setRemainingPct}
+              zeroConfirmed={position.zeroConfirmed} onZeroConfirmed={position.setZeroConfirmed}
+              showClosure={Boolean(summary)} quoteSymbol={quoteCurrency === "OTHER" ? otherQuoteSymbol || "OTHER" : quoteCurrency || "SOL"} onChange={updateFills} />}
 
             {/* Advanced Metrics Accordion */}
             <details open={showAdvanced} onToggle={(event) => setShowAdvanced(event.currentTarget.open)} className="rounded-xl border border-[#e3e2de] bg-white p-3">
@@ -1086,7 +1099,7 @@ export default function LogTradeModal({
                     <input
                       type="number"
                       step="any"
-                      value={feesSol}
+                      onWheel={e => e.currentTarget.blur()} readOnly={amountsLocked} value={feesSol}
                       onChange={(e) => setFeesSol(e.target.value)}
                       placeholder="e.g. 0.008 SOL"
                       className="w-full bg-[#fbfbfa] border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2]"
