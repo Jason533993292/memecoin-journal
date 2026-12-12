@@ -2,18 +2,35 @@
 
 import { FocusScope } from "react-aria";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 type LegalKind = "privacy" | "terms";
 
 export default function LegalModal({ kind, onClose, onChange }: { kind: LegalKind | null; onClose: () => void; onChange: (kind: LegalKind) => void }) {
-  useEffect(() => {
+  const frame = useRef<HTMLIFrameElement>(null);
+  useLayoutEffect(() => {
     if (!kind) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", closeOnEscape); };
+    // Handle Escape before any shortcuts in the workspace or sign-in panel.
+    // Key events in the embedded legal document do not bubble to this window.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) onClose();
+    };
+    const iframe = frame.current;
+    const listenInFrame = () => iframe?.contentWindow?.addEventListener("keydown", closeOnEscape, true);
+    window.addEventListener("keydown", closeOnEscape, true);
+    iframe?.addEventListener("load", listenInFrame);
+    listenInFrame();
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", closeOnEscape, true);
+      iframe?.removeEventListener("load", listenInFrame);
+      iframe?.contentWindow?.removeEventListener("keydown", closeOnEscape, true);
+    };
   }, [kind, onClose]);
 
   if (!kind) return null;
@@ -29,7 +46,7 @@ export default function LegalModal({ kind, onClose, onChange }: { kind: LegalKin
             <button type="button" onClick={onClose} aria-label={`Close ${title}`} className="rounded-lg p-2 text-[#787774] hover:bg-[#f7f6f3] hover:text-[#37352f]"><X size={18}/></button>
           </div>
         </header>
-        <iframe title={title} src={`/${kind}?embedded=1`} className="legal-frame min-h-0 flex-1 bg-[#fbfbfa]" />
+        <iframe ref={frame} title={title} src={`/${kind}?embedded=1`} className="legal-frame min-h-0 flex-1 bg-[#fbfbfa]" />
       </section>
     </div>
     </FocusScope>
