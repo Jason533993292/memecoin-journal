@@ -348,7 +348,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   let unclassifiedTransactions = 0;
 
   usable.forEach((signature: { signature: string; blockTime?: number }, signatureIndex: number) => {
-    const tx = byId.get(signatureIndex + 10) as { blockTime?: number; slot?: number; meta?: { err?: unknown; innerInstructions?: { instructions: Parameters<typeof receiptEvidence>[1] }[]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { signatures?: string[]; message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
+    const tx = byId.get(signatureIndex + 10) as { blockTime?: number; slot?: number; meta?: { err?: unknown; innerInstructions?: Parameters<typeof walletSwapCosts>[2]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { signatures?: string[]; message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
     if (!tx?.meta) return;
     const keys = tx.transaction?.message?.accountKeys || [];
     const ownerIndex = keys.findIndex((key) => (typeof key === "string" ? key : key.pubkey) === link.address);
@@ -364,7 +364,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     const tokenChanges = [...new Set([...before.keys(), ...after.keys()])].map((mint) => ({ mint, change: (after.get(mint) || 0) - (before.get(mint) || 0) })).filter((item) => Math.abs(item.change) > 0.000000001);
     const wrappedSolChange = tokenChanges.find((item) => item.mint === WRAPPED_SOL_MINT)?.change;
     const costs = walletSwapCosts(link.address, tx.transaction?.message?.instructions ?? [],
-      tx.meta.innerInstructions?.flatMap(group => group.instructions) ?? [], feeSol, solChange, wrappedSolChange, { keys: keys.map(key => typeof key === "string" ? key : key.pubkey ?? ""), before: tx.meta.preTokenBalances, after: tx.meta.postTokenBalances, preBalances: tx.meta.preBalances });
+      tx.meta.innerInstructions ?? [], feeSol, solChange, wrappedSolChange, { keys: keys.map(key => typeof key === "string" ? key : key.pubkey ?? ""), before: tx.meta.preTokenBalances, after: tx.meta.postTokenBalances, preBalances: tx.meta.preBalances });
     const { quoteChange, effectiveSolChange } = costs;
     const tradedTokens = tokenChanges.filter((item) => item.mint !== WRAPPED_SOL_MINT);
     const blockTime = new Date((signature.blockTime || tx.blockTime || Math.floor(Date.now() / 1000)) * 1000).toISOString();
