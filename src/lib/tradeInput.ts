@@ -210,6 +210,17 @@ export function calculatedAmount(value: number) {
   return Number(value.toPrecision(15));
 }
 
+// A subtraction cannot require more decimal places than its inputs.
+// Respect small quantities expressed in scientific notation as well.
+export function quoteDifference(sold: number, bought: number) {
+  const decimals = (value: number) => {
+    const [digits, exponent = "0"] = String(value).split("e");
+    return Math.max(0, (digits.split(".")[1]?.length ?? 0) - Number(exponent));
+  };
+  const places = Math.max(decimals(sold), decimals(bought));
+  return places > 100 ? sold - bought : Number((sold - bought).toFixed(places));
+}
+
 export function manualTokenIdentity(input: string, name: string, ticker: string) {
   const value = input.trim();
   const mint = value.match(SOLANA_ADDRESS_PATTERN)?.[0] === value && value.length > 0;
@@ -251,10 +262,10 @@ export function summarizeTradeFills(fills: TradeFill[], quotePerSol = 1) {
   boughtQuote = calculatedAmount(boughtQuote);
   soldQuote = calculatedAmount(soldQuote);
   feesSol = calculatedAmount(feesSol);
-  const gross = calculatedAmount(soldQuote - boughtQuote);
+  const gross = quoteDifference(soldQuote, boughtQuote);
   const costs = calculatedAmount(feesSol * quotePerSol);
   const pnlQuote = Math.abs(gross - costs) <= Number.EPSILON * 4 * Math.max(boughtQuote, soldQuote, costs)
-    ? 0 : calculatedAmount(gross - costs);
+    ? 0 : quoteDifference(gross, costs);
   return { boughtQuote, soldQuote, pnlQuote, feesSol };
 }
 
@@ -312,18 +323,23 @@ export function buildTradeAmounts(input: TradeAmountInput): TradeAmountResult {
   return { boughtSol, soldSol, pnlSol, boughtUsd, soldUsd, pnlUsd };
 }
 
+/** Classify before formatting so display precision cannot change a trade's result. */
+export function tradeResult(pnl: number): "Win" | "Loss" | "BE" {
+  return pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "BE";
+}
+
 export function calculateTradePnl(boughtSol: number, soldSol: number, solPrice: number) {
   if (
     !Number.isFinite(boughtSol) || boughtSol <= 0 ||
     !Number.isFinite(soldSol) || soldSol < 0
   ) return null;
 
-  const pnlSol = soldSol - boughtSol;
+  const pnlSol = quoteDifference(soldSol, boughtSol);
   const safeSolPrice = Number.isFinite(solPrice) && solPrice > 0 ? solPrice : 0;
   return {
     pnlSol: pnlSol.toFixed(3),
     pnlUsd: (pnlSol * safeSolPrice).toFixed(2),
-    result: pnlSol > 0.005 ? "Win" as const : pnlSol < -0.005 ? "Loss" as const : "BE" as const,
+    result: tradeResult(pnlSol),
   };
 }
 

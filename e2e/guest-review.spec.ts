@@ -170,3 +170,51 @@ test("zero proceeds require confirmation and the manual calculator keeps numeric
   await press(page, "Save trade");
   await expect(page.getByText("Trade saved in this tab")).toBeVisible();
 });
+
+test("small wins and losses keep their sign in the journal even when displayed rounded", async ({ page }) => {
+  await visit(page);
+  await guest(page);
+  for (const [name, sold, expected] of [["TINYWIN", "1.001", "Win"], ["TINYLOSS", "0.999", "Loss"]]) {
+    await press(page, "New Trade");
+    await page.getByLabel("Solana Contract Address").fill(name);
+    await page.getByLabel("Bought (SOL)").fill("1");
+    const received = page.getByLabel("Sold (SOL)");
+    await received.fill(sold);
+    await received.hover();
+    await page.mouse.wheel(0, 100);
+    await expect(received).toHaveValue(sold);
+    await expect(page.getByLabel("Net P&L (SOL)")).toHaveValue(expected === "Win" ? "0.001" : "-0.001");
+    await expect(button(page, expected)).toHaveAttribute("aria-pressed", "true");
+    await press(page, "Save trade");
+    await expect(page.getByRole("dialog", { name: "Log New Trade" })).toHaveCount(0);
+    await press(page, "Trades");
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(button(page, expected + " (1)")).toBeVisible();
+  }
+});
+
+test("revising a multi-exit fill invalidates closure and recalculates both currencies", async ({ page }) => {
+  await visit(page);
+  await guest(page);
+  await press(page, "New Trade");
+  await page.getByLabel("Solana Contract Address").fill("SPLIT");
+  await page.getByText("Partial entries & exits", { exact: true }).click();
+  for (const side of ["Entry", "Entry", "Exit", "Exit"]) await press(page, side);
+  for (const [index, amount] of ["30", "70", "60", "41"].entries()) {
+    await page.getByLabel(`Fill ${index + 1} amount`).fill(amount);
+    await page.getByLabel(`Fill ${index + 1} fee`).fill("0.005");
+  }
+  await expect(page.getByLabel("Net P&L (SOL)")).toHaveValue("0.98");
+  await page.getByLabel("Trade quote currency").selectOption("USD");
+  await expect(page.getByLabel("Net P&L (USD)")).toHaveValue("-1");
+  const remaining = page.getByLabel("Remaining position (%)");
+  await remaining.fill("0");
+  await page.getByLabel("Fill 4 amount").fill("42");
+  await expect(remaining).toHaveValue("");
+  await expect(page.getByLabel("Net P&L (USD)")).toHaveValue("0");
+  await press(page, "Save trade");
+  await expect(page.getByText("Check the position")).toBeVisible();
+  await remaining.fill("0");
+  await press(page, "Save trade");
+  await expect(page.getByText("Trade saved in this tab")).toBeVisible();
+});
