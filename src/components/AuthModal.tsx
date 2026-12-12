@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusScope } from "react-aria";
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { Mail, Key, Loader2, AlertCircle, ArrowRight, Eye, EyeOff, X } from "lucide-react";
@@ -112,7 +113,13 @@ export default function AuthModal({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" className="public-auth-modal fixed inset-0 z-50 flex items-center justify-center bg-[radial-gradient(circle_at_top,#153250_0%,#09111d_42%,#05070b_100%)] p-4 backdrop-blur-md animate-in fade-in duration-200">
+    <FocusScope contain restoreFocus autoFocus>
+    <div onKeyDown={event => {
+      if (event.key === "Escape" && onClose) {
+        event.stopPropagation();
+        onClose();
+      }
+    }} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" className="public-auth-modal fixed inset-0 z-50 flex items-center justify-center bg-[radial-gradient(circle_at_top,#153250_0%,#09111d_42%,#05070b_100%)] p-4 backdrop-blur-md animate-in fade-in duration-200">
       <div className="w-full max-w-xl rounded-[30px] border border-sky-400/20 bg-[#0b111b]/95 p-7 text-white shadow-[0_30px_100px_rgba(0,0,0,.55)] md:p-10 space-y-7">
         {onClose && <button type="button" onClick={onClose} aria-label="Close sign-in" className="float-right rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18}/></button>}
         {/* Header Branding */}
@@ -284,5 +291,6 @@ export default function AuthModal({
         </p>
       </div>
     </div>
+    </FocusScope>
   );
 }

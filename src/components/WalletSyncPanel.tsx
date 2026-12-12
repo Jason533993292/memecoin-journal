@@ -281,7 +281,11 @@ ${pricingNotes.join("\n")}`.trim(),
   if (!user) return (
     <section data-tour="wallet-sync" className="rounded-xl border border-[#e9e9e7]" aria-labelledby="wallet-sync-guest-heading">
       <div className="rounded-[9px] bg-white p-4 shadow-xs">
-        <div data-tour="wallet-review" className="flex items-start gap-3"><span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size={18}/></span><div><h2 id="wallet-sync-guest-heading" className="text-sm font-semibold text-[#37352f]">Linked wallet activity</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#787774]">Account holders can link a public Solana address and review supported swaps before adding them to the journal. Guest mode shows this preview only; it never asks for a private key or seed phrase.</p></div></div>
+        <div className="flex items-start gap-3"><span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size={18}/></span><div><h2 id="wallet-sync-guest-heading" className="text-sm font-semibold text-[#37352f]">Linked wallet activity</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#787774]">Account holders can link a public Solana address and review supported swaps before adding them to the journal. Guest mode shows this preview only; it never asks for a private key or seed phrase.</p></div></div>
+        <div data-tour="wallet-review" className="mt-4 rounded-lg border border-[#e9e9e7] p-3 text-xs">
+          <strong>Sample position · Fictional</strong>
+          <p className="mt-1">Bought 1 SOL · Sold 1.20 SOL · Fees and tips 0.02 SOL · Net +0.18 SOL</p>
+        </div>
       </div>
     </section>
   );

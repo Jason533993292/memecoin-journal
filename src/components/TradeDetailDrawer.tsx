@@ -34,8 +34,8 @@ interface TradeDetailDrawerProps {
   trade: Trade | null;
   isOpen: boolean;
   onClose: () => void;
-  onEdit: (trade: Trade) => void;
-  onDelete: (id: string) => void;
+  onEdit?: (trade: Trade) => void;
+  onDelete?: (id: string) => void;
   onDuplicate?: (trade: Trade) => void;
   onShare?: (trade: Trade) => void;
   solPrice?: number;
@@ -179,7 +179,7 @@ export default function TradeDetailDrawer({
                 {!readOnly && <button
                   onClick={() => {
                     onClose();
-                    onEdit(trade);
+                    onEdit?.(trade);
                   }}
                   className="p-1.5 rounded-md hover:bg-[#f1f1ef] text-[#787774] hover:text-[#37352f] transition-colors"
                   title="Edit trade"
@@ -189,7 +189,7 @@ export default function TradeDetailDrawer({
                 {!readOnly && <button
                   onClick={() => {
                     onClose();
-                    onDelete(trade.id);
+                    onDelete?.(trade.id);
                   }}
                   className="p-1.5 rounded-md hover:bg-rose-50 text-[#787774] hover:text-rose-600 transition-colors"
                   title="Delete trade"
@@ -514,14 +514,14 @@ export default function TradeDetailDrawer({
           <div className="shrink-0 border-t border-[#f1f1ef] bg-[#fcfbf9] p-4">
             {readOnly && (
               <p className="mb-2 text-center text-[10px] text-[#787774]">
-                Demo trades are read-only. Clone this setup to create your own editable trade.
+                Read-only trade details.{onDuplicate && " Clone this setup to create your own editable trade."}
               </p>
             )}
             <div className={`grid grid-cols-2 gap-2 ${readOnly ? "sm:grid-cols-2" : "sm:grid-cols-4"}`}>
             {!readOnly && <button
               onClick={() => {
                 onClose();
-                onDelete(trade.id);
+                onDelete?.(trade.id);
               }}
               className="flex min-h-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
             >
@@ -556,7 +556,7 @@ export default function TradeDetailDrawer({
               {!readOnly && <button
                 onClick={() => {
                   onClose();
-                  onEdit(trade);
+                  onEdit?.(trade);
                 }}
                 className="min-h-9 rounded-lg bg-[#1a73ca] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#155fa8]"
               >

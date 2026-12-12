@@ -27,6 +27,7 @@ import {
 import { decryptBrowserSecret, encryptBrowserSecret, isEncryptedBrowserSecret } from "@/lib/browserEncryption";
 
 interface AiCoachViewProps {
+  onRequestSignIn?: () => void;
   trades: Trade[];
   aiBrief: AiCoachBrief | null;
   onRefreshAiBrief: (provider: AiProvider, apiKey: string) => void;
@@ -44,6 +45,7 @@ function renderInlineMarkup(value: string): ReactNode[] {
 export default function AiCoachView({
   trades,
   aiBrief,
+  onRequestSignIn,
   onRefreshAiBrief,
   loadingAi,
 }: AiCoachViewProps) {
@@ -298,6 +300,22 @@ export default function AiCoachView({
       </div>
     );
   };
+
+  if (!user) return <section className="journal-page space-y-4 py-6">
+    <div data-tour="ai-overview" className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-bold">AI Trader Coach · Preview</h2>
+      <button onClick={onRequestSignIn} className="rounded-lg bg-[#1a73ca] px-4 py-2 text-sm font-semibold text-white">Sign in to use AI Coach</button>
+    </div>
+    <p data-tour="ai-snapshot" className="text-sm">{trades.length} trades in view · No data sent to an AI provider.</p>
+    <p data-tour="ai-provider-settings" className="rounded-xl border p-4 text-sm">
+      Coach reviews require an account and your own provider key. Provider charges may apply.
+    </p>
+    <div data-tour="ai-analysis" className="space-y-2 rounded-xl border bg-white p-5 text-sm">
+      <h3 className="font-semibold">Example review · Fictional data</h3>
+      <p>Two of your last three trades went past the exit you planned. Compare the reasons you gave before moving each stop.</p>
+    </div>
+    <p data-tour="ai-question" className="rounded-xl border p-4 text-sm">Example follow-up question · Which setups did I stick to most consistently?</p>
+  </section>;
 
   return (
     <div className="journal-page">

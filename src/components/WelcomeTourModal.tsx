@@ -51,7 +51,7 @@ const SPOTLIGHT_STEPS: SpotlightStep[] = [
   { id: "ai-coach", chapter: "AI Coach", selector: '[data-tour="nav-ai-coach"]', title: "AI Trader Coach", description: "Review execution patterns and discipline using the AI provider you choose. Your provider key remains under your control.", instruction: "Click the highlighted AI Coach button.", requireTargetClick: true },
   { id: "ai-overview", chapter: "AI Coach", selector: '[data-tour="ai-overview"]', title: "A review assistant for your own records", description: "The AI coach summarizes patterns from the trades and discipline tags you have logged. It can help you notice repeated behavior, but it does not place trades or guarantee outcomes.", instruction: "Treat every response as a reflection aid—not financial advice—and verify anything important yourself.", requireTargetClick: false, viewTab: "ai-coach" },
   { id: "ai-snapshot", chapter: "AI Coach", selector: '[data-tour="ai-snapshot"]', title: "The three boxes at the top", description: "Win Rate shows the share of logged trades that won. Primary Tilt Trigger shows your most repeated mistake tag. AI Status shows whether a provider key is ready for a new review.", instruction: "These boxes summarize your records before any new AI request is made.", requireTargetClick: false, viewTab: "ai-coach" },
-  { id: "ai-provider-settings", chapter: "AI Coach", selector: '[data-tour="ai-provider-settings"]', title: "Your API key stays in your browser", description: "By default, the provider key is kept only for this browser-tab session. If you select ‘Keep this key’, it is stored in this browser's local storage and is not encrypted.", instruction: "Only when you request analysis is the key sent over HTTPS through the app server to your selected provider. The app server does not intentionally store it.", requireTargetClick: false, viewTab: "ai-coach" },
+  { id: "ai-provider-settings", chapter: "AI Coach", selector: '[data-tour="ai-provider-settings"]', title: "Choose how to store your provider key", description: "By default, the provider key is kept only for this browser-tab session. If you select ‘Keep this key’, it is stored in this browser's local storage and is not encrypted.", instruction: "Only when you request analysis is the key sent over HTTPS through the app server to your selected provider. The app server does not intentionally store it.", requireTargetClick: false, viewTab: "ai-coach" },
   { id: "ai-analysis", chapter: "AI Coach", selector: '[data-tour="ai-analysis"]', title: "Generate a trading review", description: "Refresh AI Review sends relevant recent trade information and discipline tags to the provider you configured, then displays the resulting coaching analysis here.", instruction: "AI output can be wrong. Use it as a review aid, not financial advice or an automatic trading decision.", requireTargetClick: false, viewTab: "ai-coach" },
   { id: "ai-question", chapter: "AI Coach", selector: '[data-tour="ai-question"]', title: "Ask a focused follow-up", description: "Ask a specific question about patterns in the journal, such as repeated mistakes, sizing discipline, entry timing, or exit behavior.", instruction: "A narrow question usually produces a more useful answer than asking for general trading advice.", requireTargetClick: false, viewTab: "ai-coach" },
   { id: "feedback", chapter: "Help", selector: '[data-tour="feedback"]', title: "Feedback", description: "Report a bug or suggest an improvement. Optional diagnostics help reproduce what happened without including your financial totals.", instruction: "Click Feedback to open the form. The tour will stay active for one final step.", requireTargetClick: true },
@@ -72,7 +72,18 @@ const taskSteps: SpotlightStep[] = [
 
 type TargetRect = { top: number; left: number; right: number; bottom: number; width: number; height: number };
 
+const guestTips: Record<string, Pick<SpotlightStep, "title" | "description" | "instruction">> = {
+  "wallet-scan": { title: "Preview wallet activity", description: "Sign in to sync a public address and review completed swaps. This guest preview uses no live wallet.", instruction: "Never enter a private key or seed phrase." },
+  "review-receipts": { title: "Review a sample position", description: "The example shows the gross sale minus the purchase and costs. Signed-in accounts can compare each receipt before saving.", instruction: "Leave unknown payments and missing entries out of realized results until verified." },
+  "new-wallet": { title: "Link a wallet after sign-in", description: "An account is required to save a real wallet. You can try paper capital in this tab.", instruction: "Your practice balance resets when the tab closes." },
+  "daily-journal-save": { title: "Keep your reflections", description: "This walkthrough shows the full account editor. In guest mode, free writing and guided notes stay in this tab.", instruction: "Download guest notes before refreshing, closing or signing in." },
+  "ai-provider-settings": { title: "Provider settings", description: "Only signed-in traders can configure a provider. Guest mode never asks you for a key.", instruction: "This example does not call an AI service." },
+  "ai-analysis": { title: "Read a sample review", description: "This example shows how a coach might compare your plan with your decisions.", instruction: "Personal reviews require an account and a provider key." },
+  "ai-question": { title: "Consider a follow-up", description: "Use a specific question to explore a pattern in your trades.", instruction: "Sign in to ask the coach about your own trades." },
+};
+
 interface WelcomeTourModalProps {
+  guest?: boolean;
   isOpen: boolean;
   onClose: () => void;
   onComplete: () => void;
@@ -87,7 +98,7 @@ function findVisibleTarget(selector: string) {
   }) ?? null;
 }
 
-export default function WelcomeTourModal({ isOpen, onClose, onComplete, onNavigateTab }: WelcomeTourModalProps) {
+export default function WelcomeTourModal({ guest, isOpen, onClose, onComplete, onNavigateTab }: WelcomeTourModalProps) {
   const [started, setStarted] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
@@ -98,6 +109,7 @@ export default function WelcomeTourModal({ isOpen, onClose, onComplete, onNaviga
   const [route, setRoute] = useState("full");
   const steps = routes[route]?.map(id => [...SPOTLIGHT_STEPS, ...taskSteps].find(item => item.id === id)!) ?? SPOTLIGHT_STEPS;
   const step = steps[stepIndex];
+  const copy = (guest && guestTips[step?.id]) || step;
 
   const endTour = useCallback(() => {
     delete document.documentElement.dataset.tourStep;
@@ -319,15 +331,15 @@ export default function WelcomeTourModal({ isOpen, onClose, onComplete, onNaviga
         <div className="pointer-events-auto fixed left-0 bg-black/80 transition-[top,width,height] duration-400 ease-out motion-reduce:transition-none" style={{ top: targetRect.top, width: targetRect.left, height: targetRect.height }} />
         <div className="pointer-events-auto fixed right-0 bg-black/80 transition-[top,left,height] duration-400 ease-out motion-reduce:transition-none" style={{ top: targetRect.top, left: targetRect.right, height: targetRect.height }} />
         {step.requireTargetClick
-          ? <button type="button" aria-label={`Activate ${step.title}`} onClick={() => { findVisibleTarget(step.selector)?.click(); advance(); }} className="pointer-events-auto fixed bg-transparent" style={{ top: targetRect.top, left: targetRect.left, width: targetRect.width, height: targetRect.height }} />
+          ? <button type="button" aria-label={`Activate ${copy.title}`} onClick={() => { findVisibleTarget(step.selector)?.click(); advance(); }} className="pointer-events-auto fixed bg-transparent" style={{ top: targetRect.top, left: targetRect.left, width: targetRect.width, height: targetRect.height }} />
           : <div className="pointer-events-auto fixed bg-transparent" aria-hidden="true" style={{ top: targetRect.top, left: targetRect.left, width: targetRect.width, height: targetRect.height }} />}
         <div data-tour-highlight={step.id} className="pointer-events-none fixed rounded-xl border-2 border-[#55a7f1] shadow-[0_0_0_4px_rgba(35,131,226,0.25),0_0_28px_rgba(35,131,226,0.7)] transition-[top,left,width,height] duration-400 ease-out motion-reduce:transition-none" style={{ top: targetRect.top, left: targetRect.left, width: targetRect.width, height: targetRect.height }} />
       </>}
-      <section ref={dialogRef} tabIndex={-1} data-tour-dialog role="dialog" aria-modal="true" aria-label={`Tutorial step ${stepIndex + 1}: ${step.title}`} className="tour-tooltip-scrollbar pointer-events-auto fixed z-[201] max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#111318] p-4 text-white shadow-2xl transition-[top,left,right,bottom,transform] duration-400 ease-out motion-reduce:transition-none" style={tooltipStyle}>
+      <section ref={dialogRef} tabIndex={-1} data-tour-dialog role="dialog" aria-modal="true" aria-label={`Tutorial step ${stepIndex + 1}: ${copy.title}`} className="tour-tooltip-scrollbar pointer-events-auto fixed z-[201] max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#111318] p-4 text-white shadow-2xl transition-[top,left,right,bottom,transform] duration-400 ease-out motion-reduce:transition-none" style={tooltipStyle}>
         {targetRect && (sidePlacement === "right" ? <ArrowLeft className="tour-arrow-horizontal absolute -left-8 top-5 text-[#55a7f1]" size={24} /> : sidePlacement === "left" ? <ArrowRight className="tour-arrow-horizontal absolute -right-8 top-5 text-[#55a7f1]" size={24} /> : showBelow ? <ArrowUp className="tour-arrow-vertical absolute -top-8 left-6 text-[#55a7f1]" size={24} /> : <ArrowDown className="tour-arrow-vertical absolute -bottom-8 left-6 text-[#55a7f1]" size={24} />)}
-        <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#55a7f1]">{step.chapter} · Step {stepIndex + 1} of {steps.length}</p><h2 className="mt-1 text-base font-bold">{step.title}</h2></div><button type="button" onClick={closeTour} aria-label="Close tutorial" className="rounded-md p-1 text-neutral-500 hover:bg-white/8 hover:text-white"><X size={16} /></button></div>
-        <p className="mt-2 text-xs leading-5 text-neutral-300">{step.description}</p>
-        <p className="mt-3 rounded-xl bg-white/[0.055] p-3 text-[11px] font-medium leading-4 text-neutral-200">{step.instruction}</p>
+        <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#55a7f1]">{step.chapter} · Step {stepIndex + 1} of {steps.length}</p><h2 className="mt-1 text-base font-bold">{copy.title}</h2></div><button type="button" onClick={closeTour} aria-label="Close tutorial" className="rounded-md p-1 text-neutral-500 hover:bg-white/8 hover:text-white"><X size={16} /></button></div>
+        <p className="mt-2 text-xs leading-5 text-neutral-300">{copy.description}</p>
+        <p className="mt-3 rounded-xl bg-white/[0.055] p-3 text-[11px] font-medium leading-4 text-neutral-200">{copy.instruction}</p>
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2"><div className="justify-self-start">{stepIndex > 0 && <button type="button" onClick={goBack} className="flex items-center gap-1 justify-self-start text-[10px] font-semibold text-neutral-400 hover:text-white"><ChevronLeft size={12} /> Back <kbd className="grid h-4 min-w-4 place-items-center rounded bg-white/10 px-0.5 text-[8px]">K</kbd></button>}</div><button type="button" onClick={completeTour} className="justify-self-center whitespace-nowrap text-center text-[10px] font-semibold text-neutral-500 hover:text-white">Skip tutorial</button>{!step.requireTargetClick ? <button type="button" onClick={advance} className="col-start-3 flex items-center gap-1.5 justify-self-end rounded-lg bg-[#1a73ca] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2383e2]">Continue <kbd className="grid h-4 min-w-4 place-items-center rounded bg-white/15 px-0.5 text-[8px]">L</kbd><ArrowRight size={14} className="tour-arrow" /></button> : <span className="col-start-3 justify-self-end whitespace-nowrap text-[10px] font-semibold text-neutral-500">Press <kbd className="grid inline-grid h-4 min-w-4 place-items-center rounded bg-white/10 px-0.5 text-[8px] text-neutral-300">L</kbd> to activate</span>}</div>
       </section>
     </div>

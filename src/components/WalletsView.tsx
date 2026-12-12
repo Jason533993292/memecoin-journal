@@ -47,6 +47,9 @@ import {
 } from "../lib/journalBackend";
 
 interface WalletsViewProps {
+  guestCapital?: number;
+  onGuestCapital?: (capital: number) => void;
+  onRequestSignIn?: () => void;
   trades: Trade[];
   solPrice?: number;
   onViewSaved?: (id: string) => void;
@@ -59,13 +62,13 @@ function createLocalId(prefix: string) {
   return `${prefix}-${globalThis.crypto.randomUUID()}`;
 }
 
-export default function WalletsView({ trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
+export default function WalletsView({ guestCapital, onGuestCapital, onRequestSignIn, trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const storagePrefix = `memecoin_journal_${user?.uid || "guest"}_`;
   const [wallets, setWallets] = useState<Wallet[]>(DEFAULT_WALLETS);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [paperCapitalSol, setPaperCapitalSol] = useState(25);
+  const [paperCapitalSol, setPaperCapitalSol] = useState(guestCapital ?? 25);
   const [walletDataLoading, setWalletDataLoading] = useState(true);
   const migrationAttempted = useRef(false);
   const [copiedAddress, setCopiedAddress] = useState<string | null>(null);
@@ -241,7 +244,10 @@ export default function WalletsView({ trades, solPrice = 150, onViewSaved, onImp
     const num = parseFloat(tempPaperCapital);
     if (isValidSolAmount(num)) {
       try {
-        if (usesSupabaseJournal()) await saveSupabaseWalletConfig(user!.uid, num);
+        if (!user) {
+          setPaperCapitalSol(num);
+          onGuestCapital?.(num);
+        } else if (usesSupabaseJournal()) await saveSupabaseWalletConfig(user.uid, num);
         else await setDoc(doc(db, "users", user!.uid, "settings", "walletConfig"), {
             paperCapitalSol: num,
             updatedAt: Date.now(),
@@ -397,6 +403,7 @@ export default function WalletsView({ trades, solPrice = 150, onViewSaved, onImp
             <button
               data-tour="new-wallet"
               onClick={() => {
+                if (!user) { onRequestSignIn?.(); return; }
                 setEditingWallet(null);
                 setNewWalletName("");
                 setNewWalletBalance("");
@@ -406,13 +413,13 @@ export default function WalletsView({ trades, solPrice = 150, onViewSaved, onImp
               className="bg-[#1a73ca] hover:bg-[#155fa8] text-white px-3.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <Plus size={14} />
-              <span>New Wallet</span>
+              <span>{user ? "New Wallet" : "Sign in to add a wallet"}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {walletDataLoading && (
+      {user && walletDataLoading && (
         <div role="status" className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">
           <Loader2 size={14} className="animate-spin" />
           Loading your private wallet data…
@@ -603,10 +610,10 @@ export default function WalletsView({ trades, solPrice = 150, onViewSaved, onImp
           </p>
           <button
             type="button"
-            onClick={() => setIsAddingWallet(true)}
+            onClick={() => user ? setIsAddingWallet(true) : onRequestSignIn?.()}
             className="mt-4 rounded-lg bg-[#1a73ca] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#155fa8]"
           >
-            Add a real wallet
+            {user ? "Add a real wallet" : "Sign in to link a wallet"}
           </button>
         </div>
       ) : activeTab === "wallets" ? (

@@ -113,12 +113,21 @@ function makeWeeklyReview(trades: Trade[], items: ResearchItem[]) {
   ].join("\n");
 }
 
-export default function ResearchView({ userId, trades, onLogTradeFromResearch }: { userId: string; trades: Trade[]; onLogTradeFromResearch?: (item: ResearchItem) => void }) {
+export default function ResearchView({ userId, trades, onLogTradeFromResearch, guestItems, onGuestItems }: {
+  userId: string;
+  trades: Trade[];
+  onLogTradeFromResearch?: (item: ResearchItem) => void;
+  guestItems?: ResearchItem[];
+  onGuestItems?: React.Dispatch<React.SetStateAction<ResearchItem[]>>;
+}) {
   const { showToast } = useToast();
-  const [items, setItems] = useState<ResearchItem[]>([]);
+  const [savedItems, setSavedItems] = useState<ResearchItem[]>([]);
+  const guest = guestItems !== undefined;
+  const items = guestItems ?? savedItems;
+  const setItems = onGuestItems ?? setSavedItems;
   const [selectedCa, setSelectedCa] = useState("");
   const [draft, setDraft] = useState<ResearchItem>(blank);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!guest);
   const [syncError, setSyncError] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -132,6 +141,7 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
   const [reminderDate, setReminderDate] = useState("");
 
   const load = useCallback(async () => {
+    if (guest) return;
     setLoading(true);
     try {
       let result: ResearchItem[];
@@ -158,7 +168,7 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
       setSyncError(true);
       showToast("Research couldn’t load", "error", "Your existing trades are untouched. Refresh or check your connection.");
     } finally { setLoading(false); }
-  }, [showToast, userId]);
+  }, [showToast, userId, guest, setItems]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -210,12 +220,14 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
     const value: ResearchItem = { ...candidate, ca, name: candidate.name.trim(), symbol: candidate.symbol.trim().slice(0, 40), thesis: candidate.thesis.slice(0, 5000), catalysts: cleanLines(candidate.catalysts), risks: cleanLines(candidate.risks), tags: cleanLines(candidate.tags, 80), sources: cleanLines(candidate.sources), confidence: Math.max(0, Math.min(100, Math.round(candidate.confidence))), updatedAt: now, createdAt: items.find((entry) => entry.ca === ca)?.createdAt ?? now };
     if (value.sizeSol === undefined) delete value.sizeSol;
     try {
-      if (usesSupabaseJournal()) await saveSupabaseResearch(userId, value);
-      else await setDoc(doc(db, "users", userId, "research", ca), value);
+      if (!guest) {
+        if (usesSupabaseJournal()) await saveSupabaseResearch(userId, value);
+        else await setDoc(doc(db, "users", userId, "research", ca), value);
+      }
       setItems((current) => [value, ...current.filter((entry) => entry.ca !== ca)]);
       setSelectedCa(ca);
       setDraft(structuredClone(value));
-      showToast(successMessage, "success", successMessage === "Plan adopted" ? `${value.name} is now marked Planned and ready to use beside your trade entry.` : `${value.name} is in your private idea pipeline.`);
+      showToast(guest ? "Research saved in this tab" : successMessage, "success", guest ? "Download a backup before leaving." : successMessage === "Plan adopted" ? `${value.name} is now marked Planned and ready to use beside your trade entry.` : `${value.name} is in your private idea pipeline.`);
     } catch (error) {
       console.error("Research save failed", error);
       showToast("Research couldn’t save", "error", "Check your connection and try again. Your existing trades are unaffected.");
@@ -225,8 +237,10 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
   const remove = async () => {
     if (!selectedCa || !window.confirm("Delete this research entry? Its linked trades will remain.")) return;
     try {
-      if (usesSupabaseJournal()) await deleteSupabaseResearch(userId, selectedCa);
-      else await deleteDoc(doc(db, "users", userId, "research", selectedCa));
+      if (!guest) {
+        if (usesSupabaseJournal()) await deleteSupabaseResearch(userId, selectedCa);
+        else await deleteDoc(doc(db, "users", userId, "research", selectedCa));
+      }
       setItems((current) => current.filter((item) => item.ca !== selectedCa)); setSelectedCa(""); setDraft(blank());
       showToast("Research entry deleted", "info", "Linked trade records were kept.");
     } catch { showToast("Couldn’t delete the research entry", "error", "Check your connection and retry."); }
@@ -245,6 +259,13 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
       const parsed: unknown = JSON.parse(await file.text());
       if (!Array.isArray(parsed) || parsed.length > 500 || !parsed.every(validResearch)) throw new Error("invalid backup");
       if (!window.confirm(`Import ${parsed.length} research entries? Entries with matching addresses will be replaced.`)) return;
+      if (guest) {
+        const merged = new Map(items.map(item => [item.ca, item]));
+        for (const entry of parsed as ResearchItem[]) merged.set(entry.ca, entry);
+        setItems([...merged.values()]);
+        showToast("Research restored in this tab", "success");
+        return;
+      }
       for (const entry of parsed as ResearchItem[]) {
         if (usesSupabaseJournal()) await saveSupabaseResearch(userId, entry);
         else await setDoc(doc(db, "users", userId, "research", entry.ca), entry);
@@ -298,7 +319,7 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch }:
     </header>
 
     <section className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${syncError ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#e9e9e7] bg-white text-[#5a5957]"}`} aria-live="polite">
-      <div><b>Research data health:</b> {loading ? "Syncing…" : syncError ? "Could not sync" : `Connected · ${items.length} ${items.length === 1 ? "entry" : "entries"}`}{lastSyncedAt && !syncError ? <span className="ml-2 text-[#9b9a97]">Last synced {new Date(lastSyncedAt).toLocaleTimeString()}</span> : null}</div>
+      {guest ? <p>Temporary research · Use Backup before signing in, refreshing or closing this tab.</p> : <div><b>Research data health:</b> {loading ? "Syncing…" : syncError ? "Could not sync" : `Connected · ${items.length} ${items.length === 1 ? "entry" : "entries"}`}{lastSyncedAt && !syncError ? <span className="ml-2 text-[#9b9a97]">Last synced {new Date(lastSyncedAt).toLocaleTimeString()}</span> : null}</div>}
       {syncError && <button onClick={() => void load()} className="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-semibold">Retry sync</button>}
     </section>
 

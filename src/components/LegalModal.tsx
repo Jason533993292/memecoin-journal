@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusScope } from "react-aria";
 import { X } from "lucide-react";
 import { useEffect } from "react";
 
@@ -18,6 +19,7 @@ export default function LegalModal({ kind, onClose, onChange }: { kind: LegalKin
   if (!kind) return null;
   const title = kind === "privacy" ? "Privacy Notice" : "Terms of Use";
   return (
+    <FocusScope contain restoreFocus autoFocus>
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm" onMouseDown={onClose}>
       <section role="dialog" aria-modal="true" aria-label={title} className="legal-modal flex h-[min(860px,94vh)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#e3e2de] bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
         <header className="flex items-center justify-between gap-3 border-b border-[#e9e9e7] px-4 py-3 sm:px-5">
@@ -30,5 +32,6 @@ export default function LegalModal({ kind, onClose, onChange }: { kind: LegalKin
         <iframe title={title} src={`/${kind}?embedded=1`} className="legal-frame min-h-0 flex-1 bg-[#fbfbfa]" />
       </section>
     </div>
+    </FocusScope>
   );
 }

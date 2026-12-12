@@ -29,9 +29,9 @@ export function readGuestTrades(storage?: Storage | null): Trade[] {
 }
 
 export function writeGuestTrades(trades: Trade[], storage?: Storage | null): boolean {
-  if (!storage) return false;
+  if (!storage || trades.length > MAX_GUEST_TRADES || !trades.every(isGuestTrade)) return false;
   try {
-    storage.setItem(GUEST_TRADES_KEY, JSON.stringify(trades.slice(0, MAX_GUEST_TRADES)));
+    storage.setItem(GUEST_TRADES_KEY, JSON.stringify(trades));
     return true;
   } catch {
     return false;
@@ -50,7 +50,8 @@ export function readTransientGuestTrades(): Trade[] {
 }
 
 export function writeTransientGuestTrades(trades: Trade[]): boolean {
-  transientGuestTrades = trades.filter(isGuestTrade).slice(0, MAX_GUEST_TRADES);
+  if (trades.length > MAX_GUEST_TRADES || !trades.every(isGuestTrade)) return false;
+  transientGuestTrades = trades.slice();
   return true;
 }
 
