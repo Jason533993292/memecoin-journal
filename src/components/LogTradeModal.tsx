@@ -35,7 +35,7 @@ import {
   DURATION_PRESETS,
 } from "../lib/constants";
 import { compressImage, formatSol } from "../lib/utils";
-import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, calculatedAmount, manualTokenIdentity } from "../lib/tradeInput";
+import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, tradeResult, quoteDifference, manualTokenIdentity } from "../lib/tradeInput";
 import BetaBadge from "./BetaBadge";
 import { useAuth } from "../context/AuthContext";
 import { parseLocalStorageValue, useLocalStorageValue, writeLocalStorageValue } from "../lib/useLocalStorage";
@@ -308,7 +308,7 @@ export default function LogTradeModal({
     setQuickPaste(value);
     const parsed = parseQuickTradePaste(value);
     if (parsed.contractAddress) handleCaChange(parsed.contractAddress);
-    if (parsed.bought && parsed.sold) syncQuoteAmounts(parsed.bought, parsed.sold, String(calculatedAmount(Number(parsed.sold) - Number(parsed.bought))));
+    if (parsed.bought && parsed.sold) syncQuoteAmounts(parsed.bought, parsed.sold, String(quoteDifference(Number(parsed.sold), Number(parsed.bought))));
   };
 
   const attachImage = useCallback(async (rawUrl: string) => {
@@ -453,7 +453,7 @@ export default function LogTradeModal({
     const soldValue = sold.trim() ? Number(sold) : boughtValue + pnlValue;
     if (![boughtValue, pnlValue, soldValue, activeQuoteRate, solUsdRateAtTrade].every(Number.isFinite) || activeQuoteRate <= 0 || solUsdRateAtTrade <= 0) return;
     const base = quoteAmountsToBase({ bought: boughtValue, sold: soldValue, pnl: pnlValue, quoteUsdRate: activeQuoteRate, solPrice: solUsdRateAtTrade });
-    setResult(base.pnlSol > 0.005 ? "Win" : base.pnlSol < -0.005 ? "Loss" : "BE");
+    setResult(tradeResult(base.pnlSol));
   };
 
   const updateFills = (next: TradeFill[]) => {
@@ -951,7 +951,7 @@ export default function LogTradeModal({
                   <button
                     key={r}
                     type="button"
-                    disabled={amountsLocked} onClick={() => setResult(r)}
+                    aria-pressed={result === r} disabled={amountsLocked} onClick={() => setResult(r)}
                     className={`py-2 rounded-lg font-semibold text-xs transition-all border ${
                       result === r
                         ? r === "Win"
@@ -987,7 +987,7 @@ export default function LogTradeModal({
                     aria-label={`Bought (${quoteCurrency})`}
                     step="any"
                     readOnly={amountsLocked} value={boughtQuote}
-                    onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(calculatedAmount(Number(soldQuote) - Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
+                    onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(quoteDifference(Number(soldQuote), Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
@@ -1004,7 +1004,7 @@ export default function LogTradeModal({
                     aria-label={`Sold (${quoteCurrency})`}
                     step="any"
                     readOnly={amountsLocked} value={soldQuote}
-                    onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(calculatedAmount(Number(nextSold) - Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
+                    onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(quoteDifference(Number(nextSold), Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"

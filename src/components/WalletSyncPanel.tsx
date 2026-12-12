@@ -6,10 +6,10 @@ import { CheckCircle2, History, Link2, Loader2, RefreshCw, ShieldCheck, Trash2, 
 import { useAuth } from "@/context/AuthContext";
 import type { Trade } from "@/lib/types";
 import { toTradeRow } from "@/lib/journalBackend";
-import { getTradeCreateValidationError } from "@/lib/tradeInput";
+import { getTradeCreateValidationError, tradeResult } from "@/lib/tradeInput";
 import { formatSol } from "@/lib/utils";
 import { useToast } from "@/components/Toast";
-import { walletHistoryWarning, buildWalletPositions, type WalletEventLike, type WalletPosition } from "@/lib/walletPositions";
+import { walletHistoryWarning, buildWalletPositions, walletNetSol, type WalletEventLike, type WalletPosition } from "@/lib/walletPositions";
 
 type WalletLink = { id: string; address: string; label: string; last_synced_signature: string | null; last_synced_at: string | null; verified_at: string | null; created_at: string; updated_at: string };
 type WalletEvent = WalletEventLike;
@@ -221,7 +221,7 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
       showToast("Add your trade context", "error", "Reason and setup are required before creating the journal draft.");
       return;
     }
-    const pnl = reviewing.soldSol - reviewing.boughtSol - reviewing.feesSol;
+    const pnl = walletNetSol(reviewing);
     const provenance = [
       ["Entry", entryCap, reviewing.entryMarketCapUsd, reviewing.entrySampleAt],
       ["Exit", exitCap, reviewing.exitMarketCapUsd, reviewing.exitSampleAt],
@@ -246,7 +246,7 @@ export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solP
       soldSol: reviewing.soldSol,
       pnlSol: pnl,
       feesSol: reviewing.feesSol,
-      result: pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "BE",
+      result: tradeResult(pnl),
       entryTime: new Date(reviewing.entryAt).toISOString(),
       exitTime: reviewing.exitAt ? new Date(reviewing.exitAt).toISOString() : undefined,
       tradedAt: reviewing.entryAt,
@@ -335,7 +335,7 @@ ${pricingNotes.join("\n")}`.trim(),
               </details>}
             {limitedHistory && <p className="mt-2 text-xs">Showing up to 500 pending or dismissed events per wallet. Positions with missing entry history cannot be saved.</p>}
             {candidates.length === 0 ? <p className="mt-3 rounded-lg bg-[#fbfbfa] p-4 text-center text-[11px] text-[#787774]">Supported SOL buys and sells appear here after sync. Token-to-token swaps without a SOL trade amount cannot be imported.</p> : <div className="mt-3 space-y-2">{!visible.length && <p className="text-xs">No positions in this group.</p>}{visible.map((candidate) => {
-              const pnl = candidate.soldSol - candidate.boughtSol - candidate.feesSol;
+              const pnl = walletNetSol(candidate);
               const heldPct = candidate.tokensBought > 0 ? Number(((candidate.remainingTokens / candidate.tokensBought) * 100).toPrecision(3)) : 0;
               const warning = walletHistoryWarning(candidate);
               const statusLabel = candidate.status === "closed" ? "Ready to review" : candidate.status === "partial" ? `Partly sold · ${candidate.remainingTokens.toLocaleString(undefined, { maximumSignificantDigits: 8 })} tokens still held (${heldPct}%)` : candidate.status === "exit_only" ? warning.title : "Open position";
@@ -366,7 +366,7 @@ ${pricingNotes.join("\n")}`.trim(),
                     ["Gross swap P&L", reviewing.soldSol - reviewing.boughtSol],
                     ["Network fees", reviewing.tipsSol - reviewing.feesSol],
                     ["Identified tips", -reviewing.tipsSol],
-                    ["Estimated net", reviewing.soldSol - reviewing.boughtSol - reviewing.feesSol],
+                    ["Estimated net", walletNetSol(reviewing)],
                   ].map(([label, amount]) => <div className="contents" key={label}><dt>{label}</dt><dd className="text-right">{formatSol(Number(amount), 9)} SOL</dd></div>)}
                 </dl>
                 <div className="text-xs space-y-1">

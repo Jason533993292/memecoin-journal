@@ -20,7 +20,7 @@ import { ResearchItem, Trade, TradeFill } from "../lib/types";
 import { useToast } from "./Toast";
 import { COMMON_SETUPS, DURATION_PRESETS, DEFAULT_GOOD_TAGS, DEFAULT_MISTAKE_TAGS } from "../lib/constants";
 import { compressImage, getTradeTimestamp } from "../lib/utils";
-import { getTradeCreateValidationError, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, calculatedAmount } from "../lib/tradeInput";
+import { getTradeCreateValidationError, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, tradeResult, quoteDifference } from "../lib/tradeInput";
 import { listSupabaseResearch, saveSupabaseTrade, usesSupabaseJournal } from "../lib/journalBackend";
 import { useTradeFills } from "./useTradeFills";
 import TradeFillsEditor from "./TradeFillsEditor";
@@ -233,7 +233,7 @@ export default function EditTradeModal({
     const soldValue = sold.trim() ? Number(sold) : boughtValue + pnlValue;
     if (![boughtValue, pnlValue, soldValue, activeQuoteRate, solUsdRateAtTrade].every(Number.isFinite) || activeQuoteRate <= 0 || solUsdRateAtTrade <= 0) return;
     const base = quoteAmountsToBase({ bought: boughtValue, sold: soldValue, pnl: pnlValue, quoteUsdRate: activeQuoteRate, solPrice: solUsdRateAtTrade });
-    setResult(base.pnlSol > 0.005 ? "Win" : base.pnlSol < -0.005 ? "Loss" : "BE");
+    setResult(tradeResult(base.pnlSol));
   };
 
   const updateFills = (next: TradeFill[]) => {
@@ -562,7 +562,7 @@ export default function EditTradeModal({
                 <button
                   key={r}
                   type="button"
-                  disabled={amountsLocked} onClick={() => setResult(r)}
+                  aria-pressed={result === r} disabled={amountsLocked} onClick={() => setResult(r)}
                   className={`py-2 rounded-lg font-semibold text-xs transition-all border ${
                     result === r
                       ? r === "Win"
@@ -597,7 +597,7 @@ export default function EditTradeModal({
                   type="number"
                   step="any"
                   readOnly={amountsLocked} value={boughtQuote}
-                  onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(calculatedAmount(Number(soldQuote) - Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
+                  onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(quoteDifference(Number(soldQuote), Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
                   onWheel={(e) => e.currentTarget.blur()}
                   className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
                   required
@@ -612,7 +612,7 @@ export default function EditTradeModal({
                   type="number"
                   step="any"
                   readOnly={amountsLocked} value={soldQuote}
-                  onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(calculatedAmount(Number(nextSold) - Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
+                  onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(quoteDifference(Number(nextSold), Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
                   onWheel={(e) => e.currentTarget.blur()}
                   className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
                 />

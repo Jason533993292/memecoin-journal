@@ -73,6 +73,12 @@ export function walletHistoryWarning(position: WalletPosition) {
   }
 }
 
+/** Receipts are denominated in whole lamports. Sum costs only once, including tips. */
+export function walletNetSol(position: Pick<WalletPosition, "boughtSol" | "soldSol" | "feesSol">) {
+  const lamports = (sol: number) => Math.round(sol * 1e9);
+  return (lamports(position.soldSol) - lamports(position.boughtSol) - lamports(position.feesSol)) / 1e9;
+}
+
 function isClosed(position: WalletPosition) {
   return position.tokensSold > 0 && position.lastBalance === 0;
 }
@@ -130,8 +136,16 @@ function orderWalletReceipts(events: WalletEventLike[]) {
  * a new round trip starts instead of merging two separate trades together.
  */
 export function buildWalletPositions(events: WalletEventLike[], journaledSignatures: ReadonlySet<string> = new Set()): WalletPosition[] {
-  const ordered = [...events]
-    .filter((event) => event.mint && !journaledSignatures.has(event.signature))
+  // Match the database event identity even if two overlapping pages are replayed.
+  const seen = new Set<string>();
+  const ordered = events
+    .filter(event => {
+      if (!event.mint || journaledSignatures.has(event.signature)) return false;
+      const key = JSON.stringify([event.wallet_link_id, event.signature, event.event_index]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .sort((a, b) => Date.parse(a.block_time) - Date.parse(b.block_time) || (a.raw?.slot ?? 0) - (b.raw?.slot ?? 0) || a.event_index - b.event_index || a.signature.localeCompare(b.signature));
 
   const finished: WalletPosition[] = [];

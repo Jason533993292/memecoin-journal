@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Trade, TradeFill } from "@/lib/types";
-import { fillClosureError, summarizeTradeFills } from "@/lib/tradeInput";
+import { fillClosureError, summarizeTradeFills, tradeResult } from "@/lib/tradeInput";
 
 export function useTradeFills(source: Partial<Trade> | null, editing: boolean, quotePerSol: number) {
   const [fills, setFills] = useState<TradeFill[]>(source?.fills || []);
@@ -12,7 +12,7 @@ export function useTradeFills(source: Partial<Trade> | null, editing: boolean, q
   const recalculate = !receipt && (!editing || changed) && fills.length > 0;
   const summary = recalculate ? summarizeTradeFills(fills, quotePerSol) : null;
   const issue = recalculate ? fillClosureError(fills, remaining, zeroConfirmed) : null;
-  const result: Trade["result"] | null = summary ? (summary.pnlQuote > 0 ? "Win" : summary.pnlQuote < 0 ? "Loss" : "BE") : null;
+  const result: Trade["result"] | null = summary ? tradeResult(summary.pnlQuote) : null;
 
   function update(next: TradeFill[]) {
     setFills(next);
