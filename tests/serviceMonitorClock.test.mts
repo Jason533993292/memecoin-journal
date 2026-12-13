@@ -8,6 +8,13 @@ const period = 30 * 60_000;
 const workflow = readFileSync(new URL("../.github/workflows/service-monitor.yml", import.meta.url), "utf8");
 const config = JSON.parse(readFileSync(new URL("../ops/service-monitor/wrangler.jsonc", import.meta.url), "utf8"));
 
+test("the Worker runtime accepts the clock's redirect rejection policy", () => {
+  // Node supports redirect: "error" natively. Older Workers reject the request before sending it.
+  const flags: string[] = config.compatibility_flags ?? [];
+  assert.ok(config.compatibility_date >= "2026-12-22" || flags.includes("fetch_redirect_error"));
+  assert.ok(!flags.includes("no_fetch_redirect_error"));
+});
+
 test("48 UTC windows a day, including the previous day and the seven-minute fallback", () => {
   assert.deepEqual(config.triggers.crons, ["17,47 * * * *"]);
   assert.equal(config.workers_dev, false);
