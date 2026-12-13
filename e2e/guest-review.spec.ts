@@ -280,3 +280,53 @@ test("currency follows the dashboard calendar and analytics after a refresh", as
   await page.locator('[data-tour="nav-dashboard"]:visible').click();
   await expect(calendarUsd).toHaveAttribute("aria-pressed", "false");
 });
+
+test("guest edits replace one temporary trade without changing demos or writing to an account", async ({ page }) => {
+  const accountRequests: string[] = [];
+  await page.route(/supabase\.co\/rest\/v1\/|firestore\.googleapis\.com\/|\/api\/account\//, route => {
+    accountRequests.push(new URL(route.request().url()).hostname);
+    return route.abort();
+  });
+  await visit(page);
+  await guest(page);
+  await press(page, "New Trade");
+  await page.getByLabel("Solana Contract Address").fill("GUESTEDIT");
+  await page.getByLabel("Bought (SOL)").fill("1");
+  await page.getByLabel("Sold (SOL)").fill("1.01");
+  await page.getByText("Expert / Advanced Fields", { exact: true }).click();
+  await page.getByLabel("Priority fees (SOL)").fill("0.02");
+  await press(page, "Save trade");
+  await page.getByRole("button", { name: /GUESTEDIT.*Missing:/ }).click();
+  await expect(button(page, "Delete Trade")).toHaveCount(0);
+  await press(page, "Edit Trade");
+  const net = page.getByLabel("Net P&L (SOL)");
+  await expect(net).toHaveValue("-0.01");
+  await page.getByLabel("Priority fees (SOL)").fill("0.005");
+  await expect(net).toHaveValue("0.005");
+  await press(page, "Save changes");
+  await expect(page.getByText("Trade updated in this tab")).toBeVisible();
+
+  await press(page, "Trades");
+  await expect(button(page, "Edit trade")).toHaveCount(1);
+  await press(page, "Edit trade");
+  await expect(net).toHaveValue("0.005");
+  await page.getByLabel("Sold (SOL)").fill("2");
+  await press(page, "Cancel");
+  await page.getByTitle("Table View").click();
+  await press(page, "Edit trade");
+  await expect(net).toHaveValue("0.005");
+  await page.getByLabel("Sold (SOL)").fill("1");
+  await press(page, "Save changes");
+  await expect(button(page, "Loss (1)")).toBeVisible();
+  await expect(button(page, "Edit trade")).toHaveCount(1);
+  await page.locator('[data-tour="nav-dashboard"]:visible').click();
+  await press(page, "Preview demo data");
+  await press(page, "Trades");
+  await expect(page.getByRole("heading", { name: "GUESTEDIT" })).toHaveCount(0);
+  await expect(button(page, "Edit trade")).toHaveCount(0);
+  await press(page, "Show my guest trades");
+  await press(page, "Edit trade");
+  await expect(net).toHaveValue("-0.005");
+  await press(page, "Cancel");
+  expect(accountRequests).toEqual([]);
+});

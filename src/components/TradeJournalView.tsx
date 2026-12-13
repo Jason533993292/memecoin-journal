@@ -39,7 +39,7 @@ interface TradeJournalViewProps {
   onOpenNewTrade: () => void;
   onTradeDeleted: () => void;
   onUndoAvailable?: (trade: Trade) => void;
-  onOpenEditTrade: (trade: Trade) => void;
+  onOpenEditTrade?: (trade: Trade) => void;
   onSelectTrade: (trade: Trade) => void;
   readOnly?: boolean;
 }
@@ -770,7 +770,7 @@ export default function TradeJournalView({
                 <div className="flex items-center justify-between text-[11px] text-[#787774] pt-2 border-t border-[#f7f6f5]">
                   <span>{dateStr}</span>
                   <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                    {!readOnly && <button
+                    {onOpenEditTrade && <button
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenEditTrade(trade);
@@ -972,7 +972,7 @@ export default function TradeJournalView({
                       {/* Actions */}
                       <td className="notion-table-td text-center" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1">
-                          {!readOnly && <button
+                          {onOpenEditTrade && <button
                             onClick={() => onOpenEditTrade(trade)}
                             className="trade-card-action p-1.5 rounded-lg transition-all hover:bg-blue-50 hover:text-[#2383e2] hover:shadow-sm"
                             aria-label="Edit trade"

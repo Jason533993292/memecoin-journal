@@ -179,6 +179,7 @@ function PublicWorkspace() {
   const [noteIndex, setNoteIndex] = useState(0);
   const [ideas, setIdeas] = useState<ResearchItem[]>([]);
   const [paperCapital, setPaperCapital] = useState(25);
+  const [editingGuestTrade, setEditingGuestTrade] = useState<Trade | null>(null);
   const [inspect, setInspect] = useState<Trade | null>(null);
   const [palette, setPalette] = useState(false);
   const [recap, setRecap] = useState(false);
@@ -280,13 +281,22 @@ function PublicWorkspace() {
     setAccessChoiceOpen(false);
     setAuthOpen(true);
   };
-  const addGuestTrade = (trade: Trade) => {
-    const next = [trade, ...guestTrades];
+  const saveGuestTrades = (next: Trade[]) => {
     if (!writeTransientGuestTrades(next)) {
       return false;
     }
     setGuestTrades(next);
     return true;
+  };
+  const addGuestTrade = (trade: Trade) => saveGuestTrades([trade, ...guestTrades]);
+  const canEditGuest = guestMode && !preview;
+  const updateGuestTrade = (updated: Trade) => {
+    if (!canEditGuest || updated.id !== editingGuestTrade?.id) return false;
+    const index = guestTrades.findIndex(trade => trade.id === updated.id);
+    if (index < 0) return false;
+    const next = guestTrades.slice();
+    next[index] = updated;
+    return saveGuestTrades(next);
   };
   const deleteGuestData = () => {
     const notes = guestNotes.filter(note => note.title || note.text || note.tradeId).length;
@@ -302,6 +312,8 @@ function PublicWorkspace() {
     clearGuestTrades(window.sessionStorage);
     clearTransientGuestTrades();
     setGuestTrades([]);
+    setEditingGuestTrade(null);
+    setInspect(null);
     setGuestMode(false);
     showToast("Guest data deleted", "success", "No temporary trades remain in this tab.");
   };
@@ -323,7 +335,7 @@ function PublicWorkspace() {
           <button onClick={() => setPublicDemoVisible(false)} className="font-semibold underline">Show my guest trades</button>
         </div>}
         {currentTab === "dashboard" && <DashboardView trades={activeTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} onNavigateTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenRuleEditor={requestAccountFeature} onOpenGoalEditor={requestAccountFeature} onOpenDailyRecap={() => setRecap(true)} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} loading={false} solPrice={solPrice} preferencesStorageKey="memecoin_journal_public_dashboard_cards" onSelectTrade={setInspect} demoMode={demoVisible} onDemoModeChange={setPublicDemoVisible} />}
-        {currentTab === "journal" && <TradeJournalView userId="guest-session" trades={activeTrades} solPrice={solPrice} onOpenNewTrade={requestPersonalAction} onTradeDeleted={() => undefined} onOpenEditTrade={requestAccountFeature} onSelectTrade={setInspect} readOnly />}
+        {currentTab === "journal" && <TradeJournalView userId="guest-session" trades={activeTrades} solPrice={solPrice} onOpenNewTrade={requestPersonalAction} onTradeDeleted={() => undefined} onOpenEditTrade={canEditGuest ? setEditingGuestTrade : undefined} onSelectTrade={setInspect} readOnly />}
         {currentTab === "daily-journal" && (guestTutorialOpen
           ? <DailyJournalView userId="guest-session" trades={activeTrades} tutorialMode />
           : <GuestJournal notes={guestNotes} trades={guestTrades} index={noteIndex} select={setNoteIndex} change={setGuestNotes} />)}
@@ -349,7 +361,16 @@ function PublicWorkspace() {
       <LegalModal kind={legalPanel} onClose={() => setLegalPanel(null)} onChange={setLegalPanel} />
       {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode guestDraft={guestDraft} initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
       {guestTutorialOpen && <WelcomeTourModal guest isOpen onClose={finishGuestTour} onComplete={finishGuestTour} onNavigateTab={navigate} />}
-      {inspect && <TradeDetailDrawer trade={inspect} isOpen readOnly allTrades={activeTrades} onSelectRelatedTrade={setInspect}
+      {editingGuestTrade && canEditGuest && <EditTradeModal
+        key={editingGuestTrade.id}
+        trade={editingGuestTrade}
+        isOpen
+        onClose={() => setEditingGuestTrade(null)}
+        guest={{ save: updateGuestTrade, research: ideas }}
+        solPrice={solPrice}
+      />}
+      {inspect && <TradeDetailDrawer trade={inspect} isOpen readOnly={!canEditGuest} allTrades={activeTrades} onSelectRelatedTrade={setInspect}
+        onEdit={canEditGuest ? setEditingGuestTrade : undefined}
         onClose={() => setInspect(null)} solPrice={solPrice} />}
       {recap && <DailyRecapModal isOpen onClose={() => setRecap(false)} trades={activeTrades} solPrice={solPrice} />}
       {palette && <CommandPaletteModal isOpen onClose={() => setPalette(false)} onNavigateTab={navigate}
@@ -802,7 +823,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
             onOpenNewTrade={() => setIsNewTradeModalOpen(true)}
             onTradeDeleted={fetchTrades}
             onUndoAvailable={offerTradeUndo}
-            onOpenEditTrade={(trade) => setEditingTrade(trade)}
+            onOpenEditTrade={isExampleMode ? undefined : setEditingTrade}
             onSelectTrade={(trade) => setInspectingTrade(trade)}
             readOnly={isExampleMode}
           />

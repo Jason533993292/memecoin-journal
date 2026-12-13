@@ -186,10 +186,10 @@ export default function TradeDetailDrawer({
                 >
                   <Edit2 size={15} />
                 </button>}
-                {!readOnly && <button
+                {!readOnly && onDelete && <button
                   onClick={() => {
                     onClose();
-                    onDelete?.(trade.id);
+                    onDelete(trade.id);
                   }}
                   className="p-1.5 rounded-md hover:bg-rose-50 text-[#787774] hover:text-rose-600 transition-colors"
                   title="Delete trade"
@@ -517,11 +517,11 @@ export default function TradeDetailDrawer({
                 Read-only trade details.{onDuplicate && " Clone this setup to create your own editable trade."}
               </p>
             )}
-            <div className={`grid grid-cols-2 gap-2 ${readOnly ? "sm:grid-cols-2" : "sm:grid-cols-4"}`}>
-            {!readOnly && <button
+            <div className={`grid gap-2 ${readOnly ? "grid-cols-2" : onDelete ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1"}`}>
+            {!readOnly && onDelete && <button
               onClick={() => {
                 onClose();
-                onDelete?.(trade.id);
+                onDelete(trade.id);
               }}
               className="flex min-h-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
             >
