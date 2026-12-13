@@ -10,10 +10,12 @@ export PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGPASSWORD=postgres PGDATAB
 # The SQL stream contains private data. Suppress PostgreSQL error context in CI logs.
 {
   echo 'begin; set local session_replication_role=replica;'
-  awk '/^COPY "public"\."[^"]+" / {keep=1} keep {print} keep && $0=="\\." {keep=0}' backup/data.sql
+  awk -f scripts/restore-drill-data.awk backup/data.sql
+  echo 'set local session_replication_role=origin;'
+  cat scripts/restore-drill-integrity.sql
   echo 'commit;'
-} | psql -Xq -v ON_ERROR_STOP=1 >/dev/null 2>drill-errors.log || { echo 'Restore failed while loading application tables.'; exit 1; }
+} | psql -Xq -v ON_ERROR_STOP=1 >/dev/null 2>&1 || { echo 'Restore failed while loading or validating application data.'; exit 1; }
 psql -XqAt -v ON_ERROR_STOP=1 -f scripts/restore-drill-checks.sql | awk '/^rows\|/' | sort > restored-counts.txt
 sort backup/row-counts.txt > expected-counts.txt
 cmp --silent restored-counts.txt expected-counts.txt
-echo "Application data restored and row counts matched in $((SECONDS-started)) seconds." >> "$GITHUB_STEP_SUMMARY"
+echo "Restored application data and verified row counts, ownership, references, RLS and identity sequences in $((SECONDS-started)) seconds." >> "$GITHUB_STEP_SUMMARY"
