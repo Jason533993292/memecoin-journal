@@ -45,9 +45,9 @@ Use the least privilege that still lets a maintainer diagnose and release the ap
 
 ### Activate the repository monitors
 
-The repository includes two scheduled workflows:
+Two of the scheduled workflows are:
 
-- `Service monitoring` checks public liveness every 30 minutes, then checks Firebase, Supabase, and feedback-email readiness when authenticated health tokens are configured.
+- `Service monitoring` checks production and staging liveness, SOL quotes, authenticated dependencies, wallet sync health and backup freshness. Both health tokens are required in Actions. The half-hour cadence depends on activating the independent timer below.
 - `Protected staging isolation` creates two disposable Firebase accounts once a week, verifies that each account can see and modify only its own Supabase rows, and deletes both accounts afterward.
 
 Add these GitHub Actions repository secrets:
@@ -68,6 +68,22 @@ STAGING_SUPABASE_DB_PASSWORD
 Create a Supabase personal access token with the narrowest available project-management access and store it only as `SUPABASE_ACCESS_TOKEN` in GitHub Actions. It is used only to verify that a recent backup exists; it is not bundled into the app.
 
 After adding the secrets, open GitHub Actions and manually run both workflows once. Confirm that both jobs pass before relying on their schedules.
+
+### Half-hour service monitoring
+
+GitHub can [delay or drop scheduled events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+The independent [Cloudflare Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) requests a GitHub run at :17 and :47 UTC, even when the maintainer's computer is off.
+GitHub's own schedule requests a fallback at :24 and :54. Both use the same serialized workflow.
+A successful check in the same window and on the same commit suppresses repeat checks.
+If the run history API is unavailable both probes still run. Manual runs bypass the guard by default.
+
+Activation requires separate release and hosting approval. Merging this repository alone enables only the GitHub fallback.
+
+1. Confirm the Cloudflare account is on Workers Free with room for one timer and 48 invocations per day. Stop if a paid plan is required. Deploy only the clock in `ops/service-monitor`, without a public route, preview URL or access to app data.
+2. Use a short-lived, repository-specific fine-grained GitHub credential with Actions write and only the mandatory metadata permission. GitHub allows this permission to trigger other workflows in the selected repo too. Store it as the encrypted Worker secret `MONITOR_DISPATCH_TOKEN`, never in Git, a command argument or browser code. Record its expiry for rotation. Keep health and backup credentials in Actions.
+3. After the approved workflow is on main, use the Worker configuration in `ops/service-monitor/wrangler.jsonc`. With Wrangler authenticated, run `wrangler deploy --config ops/service-monitor/wrangler.jsonc` and set the secret through the dashboard or the interactive `wrangler secret put MONITOR_DISPATCH_TOKEN --config ops/service-monitor/wrangler.jsonc` prompt before the next tick.
+4. Allow for trigger propagation. Verify at least two consecutive half hours in Actions, with the readiness and backup steps actually executed. A successful dispatch alone only confirms queueing. Review the Worker trigger history for authentication failures if timed runs disappear. Verify that a fallback in an already covered window skips the probes.
+5. To revert after approval, disable the Worker trigger, revoke its credential and restore the old GitHub schedule. The fallback can still be delayed. No Railway service or database change is involved in setting up the timer.
 
 The `Database contract` workflow also regenerates the hosted TypeScript definitions and performs a dry-run migration push against staging. It prevents a release when the committed types are stale or a local migration was not applied to staging.
 
