@@ -2,7 +2,8 @@
 
 import Script from "next/script";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import LegalModal from "./LegalModal";
 
 const CONSENT_KEY = "memecoin_journal_analytics_consent_v1";
@@ -33,7 +34,26 @@ function prepareGoogleTagManager() {
   });
 }
 
-export default function PrivacyAnalytics() {
+// Entry dialogs host the existing consent controls in their own scroll and focus
+// area. Keep one consent state and one script for the whole application.
+const ConsentHost = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+
+export function PrivacyChoicesSlot({ className }: { className: string }) {
+  const setHost = useContext(ConsentHost);
+  return <div ref={setHost} className={className} />;
+}
+
+export default function PrivacyAnalytics({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return (
+    <ConsentHost.Provider value={setHost}>
+      {children}
+      <AnalyticsControls host={host} />
+    </ConsentHost.Provider>
+  );
+}
+
+function AnalyticsControls({ host }: { host: HTMLDivElement | null }) {
   const pathname = usePathname();
   const configured = /^GTM-[A-Z0-9]+$/i.test(GTM_CONTAINER_ID);
   const [consent, setConsent] = useState<Consent>(null);
@@ -81,18 +101,8 @@ export default function PrivacyAnalytics() {
   // single-page workspace; only its sanitized root page view is needed here.
   if (!configured || !ready || pathname !== "/") return null;
 
-  return (
+  const choices = (
     <>
-      {consent === "allow" && window.navigator.doNotTrack !== "1" && (
-        <Script
-          key={GTM_CONTAINER_ID}
-          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}
-          strategy="afterInteractive"
-        />
-      )}
-      {/* The notice opens in the same panel the app uses elsewhere, so there is always a way back.
-          The banner and button hide while it is open so they cannot sit on top of it. */}
-      <LegalModal kind={legal} onClose={() => setLegal(null)} onChange={setLegal} />
       {legal !== null ? null : open ? (
         <aside
           aria-label="Optional visitor analytics choice"
@@ -132,6 +142,20 @@ export default function PrivacyAnalytics() {
           Privacy choices
         </button>
       )}
+    </>
+  );
+
+  return (
+    <>
+      {consent === "allow" && window.navigator.doNotTrack !== "1" && (
+        <Script
+          key={GTM_CONTAINER_ID}
+          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}
+          strategy="afterInteractive"
+        />
+      )}
+      <LegalModal kind={legal} onClose={() => setLegal(null)} onChange={setLegal} />
+      {host ? createPortal(choices, host) : choices}
     </>
   );
 }

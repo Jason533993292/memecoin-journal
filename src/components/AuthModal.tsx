@@ -1,10 +1,11 @@
 "use client";
 
-import { FocusScope } from "react-aria";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { Mail, Key, Loader2, AlertCircle, ArrowRight, Eye, EyeOff, X } from "lucide-react";
 import SolanaLogo from "./SolanaLogo";
+import EntryDialog from "./EntryDialog";
+import styles from "./EntryDialog.module.css";
 
 function getAuthError(error: unknown) {
   if (!error || typeof error !== "object") return { code: "", message: "" };
@@ -113,24 +114,10 @@ export default function AuthModal({
     }
   };
 
-  // FocusScope restores focus on the next frame. A second Escape can arrive
-  // on the document before focus returns from the legal panel.
-  useEffect(() => {
-    if (!onClose) return;
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
-      event.preventDefault();
-      onClose?.();
-    }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
-
   return (
-    <FocusScope contain restoreFocus autoFocus>
-    <div role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" className="public-auth-modal fixed inset-0 z-50 flex items-center justify-center bg-[radial-gradient(circle_at_top,#153250_0%,#09111d_42%,#05070b_100%)] p-4 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-xl rounded-[30px] border border-sky-400/20 bg-[#0b111b]/95 p-7 text-white shadow-[0_30px_100px_rgba(0,0,0,.55)] md:p-10 space-y-7">
-        {onClose && <button type="button" onClick={onClose} aria-label="Close sign-in" className="float-right rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18}/></button>}
+    <EntryDialog kind="auth" onClose={onClose}>
+      <div className={`public-auth-modal ${styles.formPanel}`}>
+        {onClose && <button type="button" onClick={onClose} aria-label="Close sign-in" className={styles.close}><X size={18}/></button>}
         {/* Header Branding */}
         <div className="text-center space-y-2">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-neutral-700 bg-black shadow-inner">
@@ -163,7 +150,7 @@ export default function AuthModal({
             type="button"
             disabled={loading}
             onClick={handleSocialLogin}
-            className="google-auth-button w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-white text-neutral-900 hover:bg-neutral-100 rounded-xl text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+            className="google-auth-button w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-white text-neutral-900 hover:bg-neutral-100 rounded-xl text-sm font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path
@@ -188,19 +175,14 @@ export default function AuthModal({
 
         </div>
 
-        <div className="relative flex items-center justify-center">
-          <div className="border-t border-neutral-800 w-full" />
-          <span className="bg-[#0d0d0d] px-3 text-[10px] text-neutral-400 uppercase tracking-widest absolute">
-            Or with email
-          </span>
-        </div>
+        <div className={styles.divider}>Or with email</div>
 
         {/* Email & Password Form */}
         <form onSubmit={handleSubmitEmail} className="space-y-3">
           <div className="space-y-1">
-            <label htmlFor="auth-email" className="text-[11px] text-neutral-400 font-medium">Email address</label>
+            <label htmlFor="auth-email" className="text-xs text-slate-300 font-medium">Email address</label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-2.5" />
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="auth-email"
                 type="email"
@@ -209,22 +191,22 @@ export default function AuthModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="trader@solana.com"
-                className="w-full bg-neutral-900 border border-neutral-800 focus:border-[#2383e2] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-neutral-600 focus:outline-none transition-colors"
+                className={styles.field}
               />
             </div>
           </div>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label htmlFor="auth-password" className="text-[11px] text-neutral-400 font-medium">Password</label>
+              <label htmlFor="auth-password" className="text-xs text-slate-300 font-medium">Password</label>
               {mode === "signin" && (
-                <button type="button" onClick={handlePasswordReset} className="text-[11px] text-[#5ca8eb] hover:underline">
+                <button type="button" onClick={handlePasswordReset} className="text-xs text-[#88c5ff] hover:underline">
                   Forgot password?
                 </button>
               )}
             </div>
             <div className="relative">
-              <Key className="w-4 h-4 text-neutral-500 absolute left-3 top-2.5" />
+              <Key className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="auth-password"
                 type={showPassword ? "text" : "password"}
@@ -233,7 +215,7 @@ export default function AuthModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#101824] border border-slate-700 focus:border-[#55a7f1] rounded-xl pl-9 pr-10 py-2.5 text-xs text-white placeholder:text-neutral-600 focus:outline-none transition-colors"
+                className={styles.field}
               />
               <button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-white/5 hover:text-white">
                 {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}
@@ -244,7 +226,7 @@ export default function AuthModal({
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1a73ca] hover:bg-[#155fa8] text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-md"
+            className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2164df] hover:bg-[#1857ca] text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-md"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -269,7 +251,7 @@ export default function AuthModal({
                   setErrorMsg("");
                   setStatusMsg("");
                 }}
-                className="text-[#2383e2] font-semibold hover:underline cursor-pointer"
+                className="text-[#88c5ff] font-semibold hover:underline cursor-pointer"
               >
                 Sign In
               </button>
@@ -284,7 +266,7 @@ export default function AuthModal({
                   setErrorMsg("");
                   setStatusMsg("");
                 }}
-                className="text-[#2383e2] font-semibold hover:underline cursor-pointer"
+                className="text-[#88c5ff] font-semibold hover:underline cursor-pointer"
               >
                 Create Account
               </button>
@@ -292,14 +274,13 @@ export default function AuthModal({
           )}
         </div>
 
-        <p className="text-center text-[10px] leading-4 text-neutral-400">
+        <p className="text-center text-[11px] leading-4 text-slate-400">
           By creating an account or continuing to use the journal, you acknowledge the{" "}
           <button type="button" onClick={() => onOpenLegal?.("terms")} className="text-neutral-300 underline underline-offset-2">Terms</button>
           {" "}and{" "}
           <button type="button" onClick={() => onOpenLegal?.("privacy")} className="text-neutral-300 underline underline-offset-2">Privacy notice</button>.
         </p>
       </div>
-    </div>
-    </FocusScope>
+    </EntryDialog>
   );
 }
