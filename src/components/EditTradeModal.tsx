@@ -26,13 +26,15 @@ import { useTradeFills } from "./useTradeFills";
 import TradeFillsEditor from "./TradeFillsEditor";
 import { isTradeSyncMessage, publishTradeSync, TRADE_SYNC_CHANNEL } from "../lib/tradeSync";
 
-interface EditTradeModalProps {
+type EditTradeModalProps = {
   trade: Trade | null;
   isOpen: boolean;
   onClose: () => void;
-  onTradeUpdated: () => void;
   solPrice?: number;
-}
+} & (
+  | { guest: { save: (trade: Trade) => boolean; research: ResearchItem[] }; onTradeUpdated?: never }
+  | { guest?: never; onTradeUpdated: () => void }
+);
 
 function toLocalDateTimeInput(timestamp: number): string {
   const date = new Date(timestamp);
@@ -44,6 +46,7 @@ export default function EditTradeModal({
   isOpen,
   onClose,
   onTradeUpdated,
+  guest,
   solPrice = 150,
 }: EditTradeModalProps) {
   const { showToast } = useToast();
@@ -105,13 +108,14 @@ export default function EditTradeModal({
   const [showAdvanced, setShowAdvanced] = useState(
     Boolean(trade?.initialRiskSol || trade?.feesSol || trade?.stopPrice)
   );
-  const [researchItems, setResearchItems] = useState<ResearchItem[]>([]);
+  const [accountResearch, setResearchItems] = useState<ResearchItem[]>([]);
+  const researchItems = guest?.research ?? accountResearch;
   const [researchLoading, setResearchLoading] = useState(false);
   const [changedElsewhere, setChangedElsewhere] = useState(false);
   const [allowOverwrite, setAllowOverwrite] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !trade || !("BroadcastChannel" in window)) return;
+    if (guest || !isOpen || !trade || !("BroadcastChannel" in window)) return;
     const channel = new BroadcastChannel(TRADE_SYNC_CHANNEL);
     channel.onmessage = (event) => {
       if (isTradeSyncMessage(event.data) && event.data.tradeId === trade.id) {
@@ -120,10 +124,10 @@ export default function EditTradeModal({
       }
     };
     return () => channel.close();
-  }, [isOpen, trade]);
+  }, [guest, isOpen, trade]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (guest || !isOpen) return;
     let active = true;
     const loadResearch = async () => {
       const currentUser = auth.currentUser;
@@ -142,7 +146,7 @@ export default function EditTradeModal({
     };
     void loadResearch();
     return () => { active = false; };
-  }, [isOpen]);
+  }, [guest, isOpen]);
 
   const selectResearchThesis = (researchCa: string) => {
     const thesis = researchItems.find((item) => item.ca === researchCa);
@@ -284,10 +288,6 @@ export default function EditTradeModal({
       const tradedAt = new Date(tradedAtInput).getTime();
       if (!Number.isFinite(tradedAt)) throw new RangeError("Choose a valid trade date and time.");
 
-      const currentUser = auth.currentUser;
-      if (!currentUser) throw new Error("Please sign in before editing a trade.");
-      const tradeRef = doc(db, "users", currentUser.uid, "trades", trade.id);
-
       const updateData = {
         ca: ca.trim(),
         name: name.trim(),
@@ -339,16 +339,25 @@ export default function EditTradeModal({
         false
       );
       if (validationError) throw new RangeError(validationError);
-      if (usesSupabaseJournal()) {
-        await saveSupabaseTrade(currentUser.uid, { ...storedTrade, ...updateData }, trade.id);
+      if (guest) {
+        // Clearing an optional field must also clear the old in-memory value.
+        const changes = Object.fromEntries(Object.entries(updateData).map(([key, value]) => [key, value ?? undefined]));
+        if (!guest.save({ ...trade, ...changes, date: tradedAt })) {
+          throw new Error("This guest trade is no longer available in this tab.");
+        }
+        showToast("Trade updated in this tab", "success");
       } else {
-        await updateDoc(tradeRef, updateData);
+        const currentUser = auth.currentUser;
+        if (!currentUser) throw new Error("Please sign in before editing a trade.");
+        if (usesSupabaseJournal()) {
+          await saveSupabaseTrade(currentUser.uid, { ...storedTrade, ...updateData }, trade.id);
+        } else {
+          await updateDoc(doc(db, "users", currentUser.uid, "trades", trade.id), updateData);
+        }
+        publishTradeSync({ type: "saved", tradeId: trade.id, sentAt: Date.now() });
+        showToast("Trade updated successfully", "success");
+        onTradeUpdated();
       }
-
-      publishTradeSync({ type: "saved", tradeId: trade.id, sentAt: Date.now() });
-
-      showToast("Trade updated successfully", "success");
-      onTradeUpdated();
       onClose();
     } catch (error: unknown) {
       console.error("Error updating trade:", error);
