@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BarChart3, BookOpen, BrainCircuit, ChevronLeft, ChevronRight, ShieldCheck, Sparkles, X } from "lucide-react";
 import { buildDemoTrades } from "../lib/demoTrades";
 import { formatSol } from "../lib/utils";
+import { useAuth } from "../context/AuthContext";
 
 type Choice = "guest" | "signup" | "signin";
 const choiceDescriptions: Record<Choice, string> = {
@@ -18,6 +19,7 @@ const slides = [
 ];
 
 export default function AccessChoiceModal({ onClose, onGuest, onSignUp, onSignIn }: { onClose: () => void; onGuest: () => void; onSignUp: () => void; onSignIn: () => void }) {
+  const { googleRedirectFailed } = useAuth();
   const [activeChoice, setActiveChoice] = useState<Choice | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const dialogRef = useRef<HTMLElement>(null);
@@ -42,6 +44,7 @@ export default function AccessChoiceModal({ onClose, onGuest, onSignUp, onSignIn
         <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300">Track trades, journal your reasoning, connect coin theses, and uncover the habits behind your realized P&amp;L—all in one private workspace.</p>
         <div className="mt-5 flex items-center gap-2 text-xs text-slate-400"><ShieldCheck size={16} className="text-emerald-400"/> Your account data stays private to you.</div>
         <div aria-live="polite" className="mt-8 flex min-h-[68px] items-center rounded-2xl border border-white/8 bg-white/[0.045] px-4 py-3 text-sm leading-5 text-slate-200">{activeChoice ? choiceDescriptions[activeChoice] : "Choose Guest mode to explore temporarily, or Sign up to keep your work."}</div>
+        {googleRedirectFailed && <p role="alert" className="mt-3 text-sm text-rose-200">Google sign-in couldn’t finish. Try signing in again or use email.</p>}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div><button type="button" onClick={onSignUp} {...choiceEvents("signup")} className="min-h-13 w-full rounded-xl bg-[#1a73ca] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/20 transition duration-200 hover:-translate-y-0.5 hover:bg-[#2386df] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400">Sign up</button><p className="mt-2 text-center text-[11px] leading-4 text-slate-400">Private account · saved workspace</p></div>
           <div><button type="button" onClick={onGuest} {...choiceEvents("guest")} className="min-h-13 w-full rounded-xl bg-[#9a4b14] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-orange-950/20 transition duration-200 hover:-translate-y-0.5 hover:bg-[#7f3d10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f1ad68]">Guest mode</button><p className="mt-2 text-center text-[11px] leading-4 text-slate-400">No account · cleared on refresh</p></div>

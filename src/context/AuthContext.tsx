@@ -5,6 +5,7 @@ import {
   auth,
   googleProvider,
   getRedirectResult,
+  signInWithPopup,
   signInWithRedirect,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -14,13 +15,15 @@ import {
   onAuthStateChanged,
   User,
 } from "../lib/firebase";
+import { readTransientGuestTrades } from "../lib/guestSession";
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   backendSetupError: boolean;
   retryBackendSetup: () => void;
-  loginWithGoogle: () => Promise<void>;
+  googleRedirectFailed: boolean;
+  loginWithGoogle: (guestMode?: boolean) => Promise<void>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   signUpWithEmail: (email: string, pass: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -33,6 +36,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   backendSetupError: false,
   retryBackendSetup: () => {},
+  googleRedirectFailed: false,
   loginWithGoogle: async () => {},
   loginWithEmail: async () => {},
   signUpWithEmail: async () => {},
@@ -45,6 +49,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [backendSetupError, setBackendSetupError] = useState(false);
+  const [googleRedirectFailed, setGoogleRedirectFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   const retryBackendSetup = () => {
@@ -57,12 +62,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // Complete a Google redirect before relying on the restored Auth session.
     // Without this call, a redirect can return to the sign-in screen without
     // surfacing the provider result to Firebase Auth.
-    void getRedirectResult(auth).catch((error: unknown) => {
-      const code = typeof error === "object" && error !== null && "code" in error
-        ? String(error.code)
-        : "unknown";
-      console.error(`Google redirect sign-in failed: ${code}`);
-    });
+    void getRedirectResult(auth).catch(() => setGoogleRedirectFailed(true));
   }, []);
 
   useEffect(() => {
@@ -78,6 +78,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         return;
       }
 
+      setGoogleRedirectFailed(false);
       if (process.env.NEXT_PUBLIC_DATA_BACKEND !== "supabase") {
         setUser(currentUser);
         setBackendSetupError(false);
@@ -115,10 +116,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, [retryCount]);
 
-  const loginWithGoogle = async () => {
-    // Use a full-page redirect so Google sign-in also works in browsers that
-    // block, isolate, or prematurely close authentication popups.
+  const loginWithGoogle = async (guestMode = false) => {
     if (auth.currentUser) return;
+    setGoogleRedirectFailed(false);
+    // A redirect would destroy guest trades before the import decision.
+    // Never fall back to navigation if the browser blocks this popup.
+    if (guestMode || readTransientGuestTrades().length > 0) {
+      await signInWithPopup(auth, googleProvider);
+      return;
+    }
     await signInWithRedirect(auth, googleProvider);
   };
 
@@ -155,6 +161,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         loading,
         backendSetupError,
         retryBackendSetup,
+        googleRedirectFailed,
         loginWithGoogle,
         loginWithEmail,
         signUpWithEmail,

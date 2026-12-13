@@ -18,7 +18,9 @@ export default function AuthModal({
   onClose,
   onOpenLegal,
   initialMode = "signup",
+  guestMode = false,
 }: {
+  guestMode?: boolean;
   onClose?: () => void;
   onOpenLegal?: (kind: "privacy" | "terms") => void;
   initialMode?: "signin" | "signup";
@@ -71,10 +73,9 @@ export default function AuthModal({
     setErrorMsg("");
     setStatusMsg("");
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(guestMode);
     } catch (err: unknown) {
-      console.error("Social login error:", err);
-      const { code, message } = getAuthError(err);
+      const { code } = getAuthError(err);
       if (code === "auth/configuration-not-found") {
         setErrorMsg("Google Sign-In is not enabled for this Firebase project. Enable Google under Authentication → Sign-in method.");
       } else if (code === "auth/unauthorized-domain") {
@@ -82,11 +83,11 @@ export default function AuthModal({
       } else if (code === "auth/operation-not-allowed") {
         setErrorMsg("Google Sign-In is disabled in Firebase. Enable the Google provider and save it.");
       } else if (code === "auth/popup-blocked") {
-        setErrorMsg("Allow pop-ups for this site, then select Continue with Google again.");
+        setErrorMsg("Allow pop-ups for this site and try Google again, or use email. Keep this tab open to preserve your guest trades.");
       } else if (code === "auth/popup-closed-by-user") {
         setStatusMsg("Google sign-in was closed. Select Continue with Google to try again.");
       } else {
-        setErrorMsg(message || "Failed to sign in with Google.");
+        setErrorMsg("Google sign-in couldn't finish. Try again or use email.");
       }
     }
     setLoading(false);
@@ -144,7 +145,7 @@ export default function AuthModal({
         </div>
 
         {errorMsg && (
-          <div className="flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+          <div role="alert" className="flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl">
             <AlertCircle size={14} className="shrink-0" />
             <span>{errorMsg}</span>
           </div>

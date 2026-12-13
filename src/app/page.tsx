@@ -357,7 +357,7 @@ function PublicWorkspace() {
         </footer>
       </main>
       {accessChoiceOpen && <AccessChoiceModal onClose={closeAccessChoice} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
-      {authOpen && <AuthModal key={authMode} initialMode={authMode} onClose={() => setAuthOpen(false)} onOpenLegal={setLegalPanel} />}
+      {authOpen && <AuthModal key={authMode} initialMode={authMode} guestMode={guestMode} onClose={() => setAuthOpen(false)} onOpenLegal={setLegalPanel} />}
       <LegalModal kind={legalPanel} onClose={() => setLegalPanel(null)} onChange={setLegalPanel} />
       {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode guestDraft={guestDraft} initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
       {guestTutorialOpen && <WelcomeTourModal guest isOpen onClose={finishGuestTour} onComplete={finishGuestTour} onNavigateTab={navigate} />}
