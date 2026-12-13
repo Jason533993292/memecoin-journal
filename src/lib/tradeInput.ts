@@ -46,14 +46,17 @@ export function quoteAmountsToBase(input: {
   const boughtUsd = input.bought * input.quoteUsdRate;
   const soldUsd = input.sold * input.quoteUsdRate;
   const pnlUsd = input.pnl * input.quoteUsdRate;
-  const values = [input.bought, input.sold, input.pnl, boughtUsd, soldUsd, pnlUsd];
+  const boughtSol = input.quoteUsdRate === input.solPrice ? input.bought : boughtUsd / input.solPrice;
+  const soldSol = input.quoteUsdRate === input.solPrice ? input.sold : soldUsd / input.solPrice;
+  const pnlSol = input.quoteUsdRate === input.solPrice ? input.pnl : pnlUsd / input.solPrice;
+  const values = [input.bought, input.sold, input.pnl, boughtUsd, soldUsd, pnlUsd, boughtSol, soldSol, pnlSol];
   if (values.some((value) => !Number.isFinite(value)) || input.bought < 0 || input.sold < 0) {
     throw new RangeError("Trade amounts must be valid finite values; bought and sold cannot be negative.");
   }
   return {
-    boughtSol: boughtUsd / input.solPrice,
-    soldSol: soldUsd / input.solPrice,
-    pnlSol: pnlUsd / input.solPrice,
+    boughtSol,
+    soldSol,
+    pnlSol,
     boughtUsd,
     soldUsd,
     pnlUsd,
@@ -250,6 +253,29 @@ export function fillClosureError(fills: TradeFill[], remaining: string, zeroConf
   return null;
 }
 
+// The simple calculator and partial fills both take gross proceeds and SOL fees.
+// A net amount entered directly already includes those fees.
+export function netQuoteAmount(bought: number, sold: number, feesSol: number, quotePerSol: number) {
+  const gross = quoteDifference(sold, bought);
+  const costs = feesSol ? calculatedAmount(feesSol * quotePerSol) : 0;
+  if (!Number.isFinite(costs) || costs < 0) return NaN;
+  return Math.abs(gross - costs) <= Number.EPSILON * 4 * Math.max(Math.abs(gross), costs)
+    ? 0 : quoteDifference(gross, costs);
+}
+
+// Preserve an entered or previously saved net amount until a gross field is edited.
+export function netQuoteText(bought: string, sold: string, net: string, feesSol: string, quotePerSol: number, fillNet?: number) {
+  if (fillNet === undefined && (net || !bought || !sold)) return net;
+  const amount = fillNet ?? netQuoteAmount(Number(bought), Number(sold), Number(feesSol), quotePerSol);
+  return Number.isFinite(amount) ? String(amount) : "";
+}
+
+export function grossProceeds(bought: number, net: number, feesSol: number, quotePerSol: number) {
+  const costs = feesSol ? calculatedAmount(feesSol * quotePerSol) : 0;
+  const grossProfit = quoteDifference(net, -costs);
+  return quoteDifference(bought, -grossProfit);
+}
+
 // Manual fills contain gross quote amounts and additional fees in SOL.
 // Receipt-backed trades already have a net result and never use this calculation.
 export function summarizeTradeFills(fills: TradeFill[], quotePerSol = 1) {
@@ -262,10 +288,7 @@ export function summarizeTradeFills(fills: TradeFill[], quotePerSol = 1) {
   boughtQuote = calculatedAmount(boughtQuote);
   soldQuote = calculatedAmount(soldQuote);
   feesSol = calculatedAmount(feesSol);
-  const gross = quoteDifference(soldQuote, boughtQuote);
-  const costs = calculatedAmount(feesSol * quotePerSol);
-  const pnlQuote = Math.abs(gross - costs) <= Number.EPSILON * 4 * Math.max(boughtQuote, soldQuote, costs)
-    ? 0 : quoteDifference(gross, costs);
+  const pnlQuote = netQuoteAmount(boughtQuote, soldQuote, feesSol, quotePerSol);
   return { boughtQuote, soldQuote, pnlQuote, feesSol };
 }
 

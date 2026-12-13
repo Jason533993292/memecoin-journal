@@ -116,6 +116,7 @@ export default function TopBanner({
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ eventType }),
+      keepalive: eventType === "signed_out",
       cache: "no-store",
       signal: AbortSignal.timeout(8_000),
     });
@@ -324,7 +325,11 @@ export default function TopBanner({
               )}
               <button
                 type="button"
-                onClick={() => void recordSecurityEvent("signed_out").catch(() => undefined).finally(() => logout())}
+                onClick={() => {
+                  // A slow history service must not keep the local session active.
+                  void recordSecurityEvent("signed_out").catch(() => undefined);
+                  void logout();
+                }}
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-neutral-300 hover:bg-white/[0.06]"
               >
                 <LogOut size={14} /> Sign out

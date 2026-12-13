@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { quoteDifference, quoteAmountsToBase, summarizeTradeFills, tradeResult } from "../src/lib/tradeInput.ts";
+import { netQuoteText, netQuoteAmount, grossProceeds, quoteDifference, quoteAmountsToBase, summarizeTradeFills, tradeResult } from "../src/lib/tradeInput.ts";
 import { buildWalletPositions, walletNetSol, type WalletEventLike } from "../src/lib/walletPositions.ts";
 import { planSignatureWindow, nextSyncCursor } from "../src/lib/walletSyncWindow.ts";
 
@@ -93,4 +93,42 @@ test("subtracting close quote amounts keeps the last entered decimal place", () 
   assert.equal(quoteDifference(0.3, 0.1), 0.2);
   assert.equal(quoteDifference(1.000000001, 1), 1e-9);
   assert.equal(quoteDifference(3.1e-10, 3e-10), 1e-11);
+});
+
+test("simple and split trades agree down to a lamport across quote rates", () => {
+  for (const rate of [1, 100, 0.05, 2.5]) {
+    for (const profit of [-1000000000, -1, 0, 1, 123456789]) {
+      const bought = rate;
+      const sold = (1000000000 + 5000 + profit) * rate / 1e9;
+      const expected = profit * rate / 1e9;
+      const net = netQuoteAmount(bought, sold, 0.000005, rate);
+      const totals = summarizeTradeFills([
+        { id: "in", side: "entry", quoteAmount: bought, feeSol: 0.000002, executedAt: 1 },
+        { id: "out-a", side: "exit", quoteAmount: sold / 4, feeSol: 0.000001, executedAt: 2 },
+        { id: "out-b", side: "exit", quoteAmount: sold * .75, feeSol: 0.000002, executedAt: 3 },
+      ], rate);
+      for (const actual of [net, totals.pnlQuote]) {
+        assert.equal(Math.round(actual * 1e9 / rate), profit);
+        assert.equal(tradeResult(actual), tradeResult(expected));
+      }
+      assert.equal(Math.round(grossProceeds(bought, expected, 0.000005, rate) * 1e9 / rate), 1000000000 + 5000 + profit);
+    }
+  }
+});
+
+test("gross proceeds can be zero and conversion overflow is rejected", () => {
+  assert.equal(netQuoteAmount(1, 0, .01, 1), -1.01);
+  assert.equal(grossProceeds(1, -1.01, .01, 1), 0);
+  assert.throws(() => quoteAmountsToBase({ bought: 1, sold: 2, pnl: 1, quoteUsdRate: 1, solPrice: Number.MIN_VALUE }), RangeError);
+});
+
+test("historical net, zero and receipt amounts survive note-only edits without a second fee deduction", () => {
+  assert.equal(netQuoteText("1", "1.25", "0.24", "0.01", 100), "0.24");
+  assert.equal(netQuoteText("1", "1.01", "0", "0.01", 100), "0");
+  assert.equal(netQuoteText("1", "1.25", "", "0.01", 1), "0.24");
+  assert.equal(netQuoteText("1", "1.25", "0.24", "0.01", 1, -0.003), "-0.003");
+  assert.equal(netQuoteText("1", "1.25", "", "0.01", Infinity), "");
+  const base = quoteAmountsToBase({ bought: 0.05, sold: 0.108205033, pnl: 0.058127608, quoteUsdRate: 57.52, solPrice: 57.52 });
+  assert.equal(base.boughtSol, 0.05);
+  assert.equal(base.pnlSol, 0.058127608);
 });

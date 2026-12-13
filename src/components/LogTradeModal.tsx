@@ -35,7 +35,7 @@ import {
   DURATION_PRESETS,
 } from "../lib/constants";
 import { compressImage, formatSol } from "../lib/utils";
-import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, tradeResult, quoteDifference, manualTokenIdentity } from "../lib/tradeInput";
+import { getTradeCreateValidationError, parseQuickTradePaste, quoteAmountsToBase, defaultQuoteUsdRate, QUOTE_CURRENCIES, TRADING_VENUES, tradeResult, netQuoteText, grossProceeds, manualTokenIdentity } from "../lib/tradeInput";
 import BetaBadge from "./BetaBadge";
 import { useAuth } from "../context/AuthContext";
 import { parseLocalStorageValue, useLocalStorageValue, writeLocalStorageValue } from "../lib/useLocalStorage";
@@ -145,13 +145,14 @@ export default function LogTradeModal({
   const activeQuoteRate = quoteCurrency === "SOL"
     ? solUsdRateAtTrade
     : Number(quoteUsdRate || defaultQuoteUsdRate(quoteCurrency || "SOL", solPrice));
-  const position = useTradeFills(initialData, false, quoteCurrency === "SOL" ? 1 : solUsdRateAtTrade / activeQuoteRate);
+  const quotePerSol = quoteCurrency === "SOL" ? 1 : solUsdRateAtTrade / activeQuoteRate;
+  const position = useTradeFills(initialData, false, quotePerSol);
   const { fills, summary, remaining: remainingPct, setRemaining: setRemainingPct, setFills } = position;
   const boughtQuote = summary ? String(summary.boughtQuote) : manualBoughtQuote;
   const soldQuote = summary ? String(summary.soldQuote) : manualSoldQuote;
   const feesSol = summary ? String(summary.feesSol) : manualFeesSol;
-  const pnlQuote = summary ? (Number.isFinite(summary.pnlQuote) ? String(summary.pnlQuote) : "") : manualPnlQuote;
-  const result = position.result ?? manualResult;
+  const pnlQuote = netQuoteText(boughtQuote, soldQuote, manualPnlQuote, feesSol, quotePerSol, summary?.pnlQuote);
+  const result = pnlQuote ? tradeResult(Number(pnlQuote)) : manualResult;
   const amountsLocked = fills.length > 0 || position.receipt;
 
 
@@ -239,7 +240,7 @@ export default function LogTradeModal({
 
   useEffect(() => {
     if (!draftHydrated || !isOpen || (!user && !guestDraft) || initialData) return;
-    const data: TradeDraftData = { manualName, manualSymbol, remainingPct, lockedAt, planFields, ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
+    const data: TradeDraftData = { manualName, manualSymbol, remainingPct, lockedAt, planFields, ca, wallet, result, setupType, customSetup, durationMinutes, tradedAtInput, initialRiskSol, feesSol, stopPrice, entryLiquidityUsd, exitLiquidityUsd, entryMarketCapUsd, exitMarketCapUsd, slippagePct, quoteCurrency: quoteCurrency || "SOL", quoteUsdRate, venue, otherQuoteSymbol, otherVenue, boughtQuote, soldQuote, pnlQuote: manualPnlQuote, screenshotUrl, selectedGoodTags, selectedMistakes, notes, processGrade, confidenceAtEntry, fills };
     if (guestDraft) {
       guestDraft.write(hasMeaningfulTradeDraft(data) ? { version: TRADE_DRAFT_VERSION, savedAt: Date.now(), data } : null);
       return;
@@ -258,7 +259,7 @@ export default function LogTradeModal({
       setDraftStatus(saved ? (navigator.onLine ? "saved" : "offline") : "error");
     }, 450);
     return () => { if (draftTimerRef.current) clearTimeout(draftTimerRef.current); };
-  }, [guestDraft, manualName, manualSymbol, remainingPct, lockedAt, planFields, boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, pnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
+  }, [guestDraft, manualName, manualSymbol, remainingPct, lockedAt, planFields, boughtQuote, ca, confidenceAtEntry, customSetup, draftHydrated, draftKey, durationMinutes, entryLiquidityUsd, entryMarketCapUsd, exitLiquidityUsd, exitMarketCapUsd, feesSol, fills, initialData, initialRiskSol, isOpen, notes, otherQuoteSymbol, otherVenue, manualPnlQuote, processGrade, quoteCurrency, quoteUsdRate, result, screenshotUrl, selectedGoodTags, selectedMistakes, setupType, slippagePct, soldQuote, stopPrice, tradedAtInput, user, venue, wallet]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -308,7 +309,11 @@ export default function LogTradeModal({
     setQuickPaste(value);
     const parsed = parseQuickTradePaste(value);
     if (parsed.contractAddress) handleCaChange(parsed.contractAddress);
-    if (parsed.bought && parsed.sold) syncQuoteAmounts(parsed.bought, parsed.sold, String(quoteDifference(Number(parsed.sold), Number(parsed.bought))));
+    if (parsed.bought && parsed.sold) {
+      setBoughtQuote(parsed.bought);
+      setSoldQuote(parsed.sold);
+      setPnlQuote("");
+    }
   };
 
   const attachImage = useCallback(async (rawUrl: string) => {
@@ -445,17 +450,6 @@ export default function LogTradeModal({
     void fetchTokenData(thesis.ca);
   };
 
-  const syncQuoteAmounts = (bought: string, sold: string, pnl: string) => {
-    setBoughtQuote(bought); setSoldQuote(sold); setPnlQuote(pnl);
-    if (!bought.trim() || !pnl.trim()) return;
-    const boughtValue = Number(bought);
-    const pnlValue = Number(pnl);
-    const soldValue = sold.trim() ? Number(sold) : boughtValue + pnlValue;
-    if (![boughtValue, pnlValue, soldValue, activeQuoteRate, solUsdRateAtTrade].every(Number.isFinite) || activeQuoteRate <= 0 || solUsdRateAtTrade <= 0) return;
-    const base = quoteAmountsToBase({ bought: boughtValue, sold: soldValue, pnl: pnlValue, quoteUsdRate: activeQuoteRate, solPrice: solUsdRateAtTrade });
-    setResult(tradeResult(base.pnlSol));
-  };
-
   const updateFills = (next: TradeFill[]) => {
     position.update(next);
     if (!next.length) {
@@ -566,7 +560,7 @@ export default function LogTradeModal({
     try {
       const rawBought = Number(boughtQuote);
       const rawPnl = Number(pnlQuote);
-      const rawSold = Number(soldQuote || (rawBought + rawPnl));
+      const rawSold = soldQuote ? Number(soldQuote) : grossProceeds(rawBought, rawPnl, Number(feesSol), quotePerSol);
       if (quoteCurrency === "OTHER" && !otherQuoteSymbol.trim()) throw new RangeError("Enter the ticker for your other quote currency.");
       const quoteBase = quoteAmountsToBase({ bought: rawBought, sold: rawSold, pnl: rawPnl, quoteUsdRate: activeQuoteRate, solPrice: solUsdRateAtTrade });
       const parsedInitialRiskSol = parseFloat(initialRiskSol) || null;
@@ -951,7 +945,7 @@ export default function LogTradeModal({
                   <button
                     key={r}
                     type="button"
-                    aria-pressed={result === r} disabled={amountsLocked} onClick={() => setResult(r)}
+                    aria-pressed={result === r} disabled={amountsLocked || Boolean(pnlQuote)} onClick={() => setResult(r)}
                     className={`py-2 rounded-lg font-semibold text-xs transition-all border ${
                       result === r
                         ? r === "Win"
@@ -972,7 +966,7 @@ export default function LogTradeModal({
             <div className="space-y-3 p-3.5 bg-[#fbfbfa] border border-[#e9e9e7] rounded-xl">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 font-semibold text-xs text-[#37352f]">Financial Metrics <BetaBadge /></span>
-                <select disabled={position.receipt || (amountsLocked && !summary)} aria-label="Trade quote currency" value={quoteCurrency || "SOL"} onChange={(e) => { const currency = e.target.value as NonNullable<Trade["quoteCurrency"]>; setQuoteCurrency(currency); const rate = currency === "SOL" ? initialData?.solUsdRate || solPrice : defaultQuoteUsdRate(currency, solPrice); setQuoteUsdRate(rate ? String(rate) : ""); }} className="rounded-md border border-[#e3e2de] bg-white px-2 py-1 text-xs">
+                <select disabled={position.receipt || (amountsLocked && !summary)} aria-label="Trade quote currency" value={quoteCurrency || "SOL"} onChange={(e) => { const currency = e.target.value as NonNullable<Trade["quoteCurrency"]>; setQuoteCurrency(currency); if (soldQuote) setPnlQuote(""); const rate = currency === "SOL" ? initialData?.solUsdRate || solPrice : defaultQuoteUsdRate(currency, solPrice); setQuoteUsdRate(rate ? String(rate) : ""); }} className="rounded-md border border-[#e3e2de] bg-white px-2 py-1 text-xs">
                   {QUOTE_CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                 </select>
               </div>
@@ -984,10 +978,10 @@ export default function LogTradeModal({
                   </label>
                   <input
                     type="number"
-                    aria-label={`Bought (${quoteCurrency})`}
+                    min="0" aria-label={`Bought (${quoteCurrency})`}
                     step="any"
                     readOnly={amountsLocked} value={boughtQuote}
-                    onChange={(e) => { const nextBought = e.target.value; const nextPnl = soldQuote && nextBought ? String(quoteDifference(Number(soldQuote), Number(nextBought))) : pnlQuote; syncQuoteAmounts(nextBought, soldQuote, nextPnl); }}
+                    onChange={(e) => { setBoughtQuote(e.target.value); if (soldQuote) setPnlQuote(""); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
@@ -1001,10 +995,10 @@ export default function LogTradeModal({
                   </label>
                   <input
                     type="number"
-                    aria-label={`Sold (${quoteCurrency})`}
+                    min="0" aria-label={`Sold (${quoteCurrency})`}
                     step="any"
                     readOnly={amountsLocked} value={soldQuote}
-                    onChange={(e) => { const nextSold = e.target.value; const nextPnl = boughtQuote && nextSold ? String(quoteDifference(Number(nextSold), Number(boughtQuote))) : pnlQuote; syncQuoteAmounts(boughtQuote, nextSold, nextPnl); }}
+                    onChange={(e) => { setSoldQuote(e.target.value); setPnlQuote(""); }}
                     onWheel={(e) => e.currentTarget.blur()}
                     placeholder={`Amount in ${quoteCurrency}`}
                     className="w-full bg-white border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2] font-mono"
@@ -1020,7 +1014,7 @@ export default function LogTradeModal({
                     aria-label={`Net P&L (${quoteCurrency})`}
                     step="any"
                     onWheel={e => e.currentTarget.blur()} readOnly={amountsLocked} value={pnlQuote}
-                    onChange={(e) => syncQuoteAmounts(boughtQuote, soldQuote, e.target.value)}
+                    onChange={(e) => { setPnlQuote(e.target.value); setSoldQuote(""); }}
                     placeholder={`Net amount in ${quoteCurrency}`}
                     className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:outline-none ${
                       (parseFloat(pnlQuote) || 0) >= 0
@@ -1037,11 +1031,11 @@ export default function LogTradeModal({
                   {venue === "Other" && <input aria-label="Other trading venue" maxLength={80} value={otherVenue} onChange={(e) => setOtherVenue(e.target.value)} placeholder="Enter venue" className="mt-2 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f]" />}
                 </label>
                 <label className="text-[11px] text-[#787774]">USD value of 1 {quoteCurrency}
-                  <input type="number" min="0" step="any" value={quoteUsdRate} onChange={(e) => setQuoteUsdRate(e.target.value)} disabled={position.receipt || (amountsLocked && !summary) || ["SOL", "USD", "USDC", "USDT"].includes(quoteCurrency || "SOL")} className="mt-1 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f] disabled:bg-neutral-100" />
+                  <input type="number" min="0" step="any" value={quoteUsdRate} onWheel={e => e.currentTarget.blur()} onChange={(e) => { setQuoteUsdRate(e.target.value); if (soldQuote) setPnlQuote(""); }} disabled={position.receipt || (amountsLocked && !summary) || ["SOL", "USD", "USDC", "USDT"].includes(quoteCurrency || "SOL")} className="mt-1 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f] disabled:bg-neutral-100" />
                   {quoteCurrency === "OTHER" && <input aria-label="Other currency ticker" maxLength={12} value={otherQuoteSymbol} onChange={(e) => setOtherQuoteSymbol(e.target.value)} placeholder="Currency ticker" className="mt-2 w-full rounded-lg border border-[#e3e2de] bg-white px-2.5 py-2 text-xs text-[#37352f]" />}
                 </label>
               </div>
-              <p className="text-[10px] text-[#787774]">Totals stay comparable in SOL/USD. For ETH, BTC, EUR, GBP, or Other, enter the USD exchange rate at the time of the trade. Changing currency keeps your entered amount unchanged.</p>
+              <p className="text-[10px] text-[#787774]">Enter gross proceeds in Sold to deduct fees automatically. Entering net P&L clears Sold and calculates proceeds when saved. For ETH, BTC, EUR, GBP, or Other, enter the USD exchange rate at the time of the trade. Changing currency keeps your entered amount unchanged.</p>
             </div>
 
             <details className="rounded-xl border border-[#e9e9e7] p-3">
@@ -1100,12 +1094,13 @@ export default function LogTradeModal({
                       type="number"
                       step="any"
                       onWheel={e => e.currentTarget.blur()} readOnly={amountsLocked} value={feesSol}
-                      onChange={(e) => setFeesSol(e.target.value)}
+                      aria-label="Priority fees (SOL)" min="0"
+                      onChange={(e) => { setFeesSol(e.target.value); if (soldQuote) setPnlQuote(""); }}
                       placeholder="e.g. 0.008 SOL"
                       className="w-full bg-[#fbfbfa] border border-[#e3e2de] rounded-lg px-2.5 py-1.5 text-xs text-[#37352f] focus:outline-none focus:border-[#2383e2]"
                     />
                     <span className="text-[10px] text-[#9b9a97] block mt-0.5">
-                      Jito tip / priority
+                      Leave blank if already included in your gross amounts.
                     </span>
                   </div>
 

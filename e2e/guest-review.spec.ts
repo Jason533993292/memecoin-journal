@@ -218,3 +218,65 @@ test("revising a multi-exit fill invalidates closure and recalculates both curre
   await press(page, "Save trade");
   await expect(page.getByText("Trade saved in this tab")).toBeVisible();
 });
+
+test("Escape inside the embedded terms returns to the intact sign-up form", async ({ page }) => {
+  await visit(page);
+  await press(page, "Sign up");
+  const email = page.getByLabel("Email address", { exact: true });
+  await email.fill("demo@example.com");
+  await page.getByRole("dialog").getByRole("button", { name: "Terms", exact: true }).click();
+  const terms = page.getByRole("dialog", { name: "Terms of Use" });
+  await expect(terms).toBeVisible();
+  await terms.frameLocator("iframe").locator("main").click();
+  await page.keyboard.press("Escape");
+  await expect(terms).toHaveCount(0);
+  await expect(email).toHaveValue("demo@example.com");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("simple trades deduct fees once and preserve an explicit net amount", async ({ page }) => {
+  await visit(page);
+  await guest(page);
+  await press(page, "New Trade");
+  await page.getByLabel("Solana Contract Address").fill("FEES");
+  await page.getByLabel("Bought (SOL)").fill("1");
+  await page.getByLabel("Sold (SOL)").fill("1.01");
+  await page.getByText("Expert / Advanced Fields", { exact: true }).click();
+  const fees = page.getByLabel("Priority fees (SOL)");
+  await fees.fill("0.02");
+  await expect(page.getByLabel("Net P&L (SOL)")).toHaveValue("-0.01");
+  await expect(button(page, "Loss")).toHaveAttribute("aria-pressed", "true");
+  await fees.fill("0.01");
+  await expect(page.getByLabel("Net P&L (SOL)")).toHaveValue("0");
+  await page.getByLabel("Trade quote currency").selectOption("USD");
+  await expect(page.getByLabel("Bought (USD)")).toHaveValue("1");
+  await expect(page.getByLabel("Sold (USD)")).toHaveValue("1.01");
+  const net = page.getByLabel("Net P&L (USD)");
+  await expect(net).toHaveValue("-0.99");
+  await net.fill("0.51");
+  await fees.fill("0.03");
+  await expect(net).toHaveValue("0.51");
+  await expect(button(page, "Win")).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Save trade");
+  await expect(page.getByText("Trade saved in this tab")).toBeVisible();
+});
+
+test("currency follows the dashboard calendar and analytics after a refresh", async ({ page }) => {
+  await visit(page);
+  await press(page, "Close");
+  const calendarUsd = page.locator('[data-tour="monthly-calendar"]').getByRole("button", { name: "USD ($)", exact: true });
+  await calendarUsd.click();
+  await expect(calendarUsd).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Analytics");
+  const units = page.getByRole("group", { name: "Statistics currency" });
+  await expect(units.getByRole("button", { name: "USD ($)" })).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await page.locator('[data-access-choice-hydrated="true"]').waitFor();
+  await press(page, "Close");
+  await expect(calendarUsd).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Analytics");
+  await units.getByRole("button", { name: "SOL", exact: true }).click();
+  await page.locator('[data-tour="nav-dashboard"]:visible').click();
+  await expect(calendarUsd).toHaveAttribute("aria-pressed", "false");
+});
