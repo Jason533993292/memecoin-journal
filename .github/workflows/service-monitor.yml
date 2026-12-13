@@ -2,45 +2,72 @@ name: Service monitoring
 
 on:
   schedule:
-    - cron: "17,47 * * * *"
+    # Fallback seven minutes after the independent clock, which runs at :17/:47.
+    - cron: "24,54 * * * *"
   workflow_dispatch:
+    inputs:
+      clock:
+        description: Automatic clock tick (leave off for a manual check)
+        type: boolean
+        default: false
+
+concurrency:
+  group: service-monitor-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   actions: read
   contents: read
-  issues: write
 
 jobs:
-  readiness:
+  monitor:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
+    outputs:
+      readiness: ${{ steps.readiness.outcome }}
+      backup: ${{ steps.backup.outcome }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
+          package-manager-cache: false
+      - name: Check whether this half hour is already covered
+        id: cadence
+        if: github.event_name == 'schedule' || inputs.clock
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const { coveredThisSlot } = await import(process.env.GITHUB_WORKSPACE + '/ops/service-monitor/clock.mjs');
+            try {
+              const covered = await coveredThisSlot(github, context);
+              core.setOutput('covered', String(covered));
+              if (covered) core.info('A successful run already covered this half hour.');
+            } catch {
+              core.warning('Cannot read recent runs. Running the checks anyway.');
+            }
       - name: Verify public and dependency health
-        run: npm run monitor:services
+        id: readiness
+        if: steps.cadence.outputs.covered != 'true'
+        run: |
+          [[ "$PRODUCTION_HEALTHCHECK_TOKEN" =~ [^[:space:]] && "$STAGING_HEALTHCHECK_TOKEN" =~ [^[:space:]] ]] || {
+            echo "::error::Both authenticated health checks must be configured."
+            exit 1
+          }
+          node scripts/verify-service-readiness.mjs
         env:
           PRODUCTION_BASE_URL: https://memecoin-journal.up.railway.app
           STAGING_BASE_URL: https://memecoin-journal-staging.up.railway.app
           PRODUCTION_HEALTHCHECK_TOKEN: ${{ secrets.PRODUCTION_HEALTHCHECK_TOKEN }}
           STAGING_HEALTHCHECK_TOKEN: ${{ secrets.STAGING_HEALTHCHECK_TOKEN }}
 
-  backup-freshness:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
       - name: Verify a recent Supabase backup exists
-        run: npm run backup:verify
+        id: backup
+        if: ${{ !cancelled() && steps.cadence.outputs.covered != 'true' }}
+        run: node scripts/verify-supabase-backups.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -48,8 +75,10 @@ jobs:
           SUPABASE_BACKUP_MAX_AGE_HOURS: "48"
 
   alert:
-    if: ${{ always() && (needs.readiness.result == 'failure' || needs.backup-freshness.result == 'failure') }}
-    needs: [readiness, backup-freshness]
+    if: ${{ always() && needs.monitor.result == 'failure' }}
+    needs: monitor
+    permissions:
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - name: Open or refresh the service-health incident
@@ -60,8 +89,8 @@ jobs:
             const body = [
               "The scheduled service monitor detected a failure.",
               "",
-              `Readiness: **${{ needs.readiness.result }}**`,
-              `Backup freshness: **${{ needs.backup-freshness.result }}**`,
+              `Readiness: **${{ needs.monitor.outputs.readiness || 'not completed' }}**`,
+              `Backup freshness: **${{ needs.monitor.outputs.backup || 'not completed' }}**`,
               "",
               `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             ].join("\n");
