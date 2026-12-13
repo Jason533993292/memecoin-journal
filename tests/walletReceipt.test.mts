@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildWalletPositions, walletNetSol, type WalletEventLike } from "../src/lib/walletPositions.ts";
-import { receiptEvidence, walletSwapCosts } from "../src/lib/walletReceipt.ts";
+import { readWalletReceipt, receiptEvidence, walletSwapCosts } from "../src/lib/walletReceipt.ts";
 
 const venue = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 test("a nested venue swap is recognized but an unknown program or liquidity instruction is not", () => {
@@ -146,4 +146,49 @@ test("balance estimates remove both deposits and refunds without counting fees t
     { keys: tokenAccounts.keys, before: tokenAccounts.after, preBalances: [0, 767350] });
   assert.equal(sell.quoteChange, 0.1);
   assert.equal(sell.effectiveSolChange, 0.099995);
+});
+
+const expected = { signature: "verified-signature" };
+const example = {
+  blockTime: 1766000000,
+  transaction: { signatures: [expected.signature], message: { accountKeys: [{ pubkey: "wallet" }, "token"], instructions: [] } },
+  meta: {
+    fee: 5000, err: null, preBalances: [1000000000, 0], postBalances: [899995000, 0],
+    preTokenBalances: [],
+    postTokenBalances: [{ mint: "a", owner: "wallet", accountIndex: 1, uiTokenAmount: { amount: "1", decimals: 9, uiAmount: null } }],
+    logMessages: ["Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 invoke [1]", "Program log: Instruction: Route"],
+  },
+};
+
+test("a successful RPC response is insufficient if this wallet's receipt is missing, mismatched or failed", () => {
+  for (const bad of [null, {}, { ...example, blockTime: null }, ...[
+    { err: { InstructionError: [1] } }, { fee: undefined }, { postBalances: [] },
+    { preTokenBalances: undefined }, { postTokenBalances: [{ mint: "coin", owner: "wallet" }] },
+    { preBalances: [1000000000] }, { postTokenBalances: [null] },
+    { postTokenBalances: [{ mint: "coin", owner: "wallet", uiTokenAmount: { uiAmountString: " " } }] },
+  ].map(patch => ({ ...example, meta: { ...example.meta, ...patch } }))]) {
+    assert.equal(readWalletReceipt(bad, expected, "wallet"), undefined);
+  }
+  assert.equal(readWalletReceipt(example, { signature: "other-signature" }, "wallet"), undefined);
+  assert.equal(readWalletReceipt(example, expected, "unrelated-wallet"), undefined);
+});
+
+test("receipt parsing retains the smallest token balance and never calls a multi-token route a single sale", () => {
+  const receipt = readWalletReceipt(example, expected, "wallet")!;
+  assert.equal(receipt.tradedTokens[0].change, 1e-9);
+  assert.equal(receipt.tradedTokens[0].direction, "buy");
+  assert.equal(receipt.costs.quoteChange, -0.1);
+  assert.equal(receipt.feeSol, 0.000005);
+  const twoTokens = { ...example.meta, preTokenBalances: [{ ...example.meta.postTokenBalances[0], mint: "b" }] };
+  const ambiguous = readWalletReceipt({ ...example, meta: twoTokens }, expected, "wallet")!;
+  assert.deepEqual(ambiguous.tradedTokens.map(t => t.direction), ["unknown", "unknown"]);
+});
+
+test("the wallet can be present only as token owner on a transfer and pays no network fee", () => {
+  const message = { accountKeys: ["payer","token"], instructions: [{ program:"spl-token",parsed:{ type:"transferChecked" } }] };
+  const tx = { ...example, transaction: { ...example.transaction, message }, meta: { ...example.meta, logMessages: [] } };
+  const receipt = readWalletReceipt(tx, expected, "wallet")!;
+  assert.equal(receipt.tradedTokens[0].direction, "transfer");
+  assert.equal(receipt.feeSol, 0);
+  assert.equal(receipt.solChange, 0);
 });

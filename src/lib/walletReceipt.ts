@@ -148,3 +148,80 @@ export function walletSwapCosts(owner: string, instructions: Instruction[], grou
     quoteChange: quoteLamports / 1e9, unknownOutgoing,
   };
 }
+
+type WalletBalance = ReceiptBalance & {
+  uiTokenAmount?: { decimals?: number; uiAmount?: number | null; uiAmountString?: string };
+};
+type WalletTransaction = {
+  blockTime?: number;
+  slot?: number;
+  meta?: {
+    err?: unknown; innerInstructions?: InstructionGroup[]; logMessages?: string[]; fee?: number;
+    preBalances?: number[]; postBalances?: number[];
+    preTokenBalances?: WalletBalance[]; postTokenBalances?: WalletBalance[];
+  };
+  transaction?: { signatures?: string[]; message?: { instructions?: Instruction[]; accountKeys?: Array<string | { pubkey?: string }> } };
+};
+
+function ownedBalances(items: WalletBalance[], owner: string) {
+  const balances = new Map<string, number>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") return;
+    if (item.owner !== owner) continue;
+    const token = item.uiTokenAmount;
+    if (!item.mint || !token) return;
+    const value = token.uiAmountString ?? token.uiAmount;
+    const amount = typeof value === "number" || (typeof value === "string" && /^\d+(\.\d+)?$/.test(value))
+      ? Number(value)
+      : token.amount && /^\d+$/.test(token.amount) && token.decimals != null &&
+        Number.isInteger(token.decimals) && token.decimals >= 0 && token.decimals <= 255
+        ? Number(token.amount) / 10 ** token.decimals : NaN;
+    if (!Number.isFinite(amount) || amount < 0) return;
+    balances.set(item.mint, (balances.get(item.mint) ?? 0) + amount);
+  }
+  return balances;
+}
+
+// JSON-RPC response IDs only correlate requests. The receipt itself must match
+// before a batch can count it as checked or advance over it.
+export function readWalletReceipt(
+  value: unknown, expected: { signature: string; blockTime?: number }, owner: string,
+) {
+  const tx = value as WalletTransaction | null;
+  const meta = tx?.meta;
+  const message = tx?.transaction?.message;
+  const timestamp = tx?.blockTime ?? expected.blockTime;
+  if (!meta || meta.err !== null || !Array.isArray(tx.transaction?.signatures) || tx.transaction.signatures[0] !== expected.signature ||
+      !timestamp || timestamp <= 0 || !Number.isSafeInteger(timestamp) || !Number.isFinite(new Date(timestamp * 1000).getTime()) ||
+      !Array.isArray(message?.accountKeys) || !Array.isArray(message.instructions) ||
+      !Array.isArray(meta.preBalances) || !Array.isArray(meta.postBalances) ||
+      meta.preBalances.length !== message.accountKeys.length || meta.postBalances.length !== message.accountKeys.length ||
+      !Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances) ||
+      typeof meta.fee !== "number" || !Number.isSafeInteger(meta.fee) || meta.fee < 0) return;
+  const keys = message.accountKeys.map(key => typeof key === "string" ? key : key?.pubkey ?? "");
+  if (keys.some(key => !key)) return;
+  const index = keys.indexOf(owner);
+  const before = ownedBalances(meta.preTokenBalances, owner);
+  const after = ownedBalances(meta.postTokenBalances, owner);
+  // A transfer can involve the wallet only through its token account.
+  if (!before || !after || (index < 0 && !before.size && !after.size)) return;
+  if (index >= 0 && ![meta.preBalances[index], meta.postBalances[index]].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+  const solChange = index < 0 ? 0 : (meta.postBalances[index] - meta.preBalances[index]) / 1e9;
+  const feeSol = index === 0 ? meta.fee / 1e9 : 0;
+  const evidence = receiptEvidence(meta.logMessages ?? [], message.instructions, owner);
+  const changes = [...new Set([...before.keys(), ...after.keys()])]
+    .map(mint => ({ mint, change: (after.get(mint) ?? 0) - (before.get(mint) ?? 0) }))
+    .filter(token => token.change !== 0);
+  const wrappedSolChange = changes.find(token => token.mint === wrappedMint)?.change;
+  const costs = walletSwapCosts(owner, message.instructions, meta.innerInstructions ?? [], feeSol, solChange, wrappedSolChange,
+    { keys, before: meta.preTokenBalances, after: meta.postTokenBalances, preBalances: meta.preBalances });
+  const tokens = changes.filter(token => token.mint !== wrappedMint);
+  const tradedTokens = tokens.map(({ mint, change }) => {
+    const direction = evidence.endsWith("-transfer") ? "transfer"
+      : evidence !== "swap" || tokens.length !== 1 || index < 0 ? "unknown"
+      : change > 0 && costs.quoteChange < 0 ? "buy" : change < 0 && costs.quoteChange > 0 ? "sell" : "unknown";
+    return { mint, change, direction } as const;
+  });
+  return { before, after, blockTime: new Date(timestamp * 1000).toISOString(), slot: tx.slot ?? 0,
+    solChange, feeSol, evidence, costs, tradedTokens, usedWrappedSol: wrappedSolChange !== undefined };
+}

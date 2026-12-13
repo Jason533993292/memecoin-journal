@@ -131,3 +131,48 @@ test("only balance-linked receipts explain an incomplete position", () => {
   const [unexplained] = buildWalletPositions([deposit, { ...exit, raw: { balanceBefore: 12, balanceAfter: 2 } }]);
   assert.equal(unexplained.historyReason, undefined);
 });
+
+test("a transfer out updates the remaining balance immediately without inventing a sale", () => {
+  const entry = buy("2026-11-01T10:00:00Z", 1, 100);
+  const outgoing = event({ direction: "transfer", block_time: "2026-11-01T10:01:00Z", token_change: -100 });
+  const [position] = buildWalletPositions([entry, outgoing]);
+  assert.equal(position.historyReason, "transfer_out");
+  assert.equal(position.status, "exit_only");
+  assert.equal(position.soldSol, 0);
+  assert.equal(position.remainingTokens, 0);
+  const next = buy("2026-11-01T10:02:00Z", 1, 200);
+  const exit = sell("2026-11-01T10:03:00Z", 3, 200);
+  const replay = buildWalletPositions([entry, outgoing, next, exit]);
+  assert.deepEqual(replay.map(p => p.status), ["closed", "exit_only"]);
+  assert.deepEqual(replay[0].eventIds, [next.id, exit.id]);
+});
+
+test("a later sale of transferred-in tokens leaves a completed trade intact", () => {
+  const first = buy("2026-11-01T10:00:00Z", 1, 100);
+  const sale = sell("2026-11-01T10:01:00Z", 2, 100);
+  const deposit = event({ direction: "transfer", block_time: "2026-11-01T10:02:00Z", token_change: 5 });
+  const secondSale = sell("2026-11-01T10:03:00Z", 3, 5);
+  const [unmatched, completed] = buildWalletPositions([first, sale, deposit, secondSale]);
+  assert.equal(completed.status, "closed");
+  assert.equal(completed.soldSol, 2);
+  assert.equal(unmatched.status, "exit_only");
+  assert.equal(unmatched.historyReason, "transfer_in");
+});
+
+test("a contradictory zero balance cannot turn a small sale into a full exit", () => {
+  const [position] = buildWalletPositions([
+    buy("2026-11-01T10:00:00Z", 1, 100),
+    sell("2026-11-01T10:01:00Z", 2, 10, { raw: { balanceAfter: 0 } }),
+  ]);
+  assert.equal(position.status, "exit_only");
+});
+
+test("a transfer and return between fills cannot silently cancel out, or contaminate an already closed trade", () => {
+  const entry = buy("2026-11-01T10:00:00Z", 1, 100);
+  const outgoing = event({ direction: "transfer", block_time: "2026-11-01T10:01:00Z", token_change: -50 });
+  const incoming = event({ direction: "transfer", block_time: "2026-11-01T10:02:00Z", token_change: 50 });
+  const exit = sell("2026-11-01T10:03:00Z", 2, 100);
+  assert.equal(buildWalletPositions([entry, outgoing, incoming, exit])[0].status, "exit_only");
+  assert.equal(buildWalletPositions([entry, { ...outgoing, direction: "unknown" }, incoming, exit])[0].historyReason, "unsupported");
+  assert.equal(buildWalletPositions([entry, exit, { ...incoming, block_time: "2026-11-01T10:04:00Z" }])[0].status, "closed");
+});

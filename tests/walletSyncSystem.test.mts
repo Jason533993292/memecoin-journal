@@ -62,7 +62,7 @@ test("wallet sync uses a saved cursor and requires context before journal import
   assert.doesNotMatch(panel, /border border-blue-200/);
   assert.doesNotMatch(panel, /border border-emerald-200/);
   assert.match(panel, /data-tour="wallet-sync"/);
-  assert.doesNotMatch(panel, />Beta</);
+  assert.match(panel, /Linked wallet activity <BetaBadge/);
   assert.match(panel, /Positions with missing entry history cannot be saved/);
   assert.match(panel, /unsupported/);
 });

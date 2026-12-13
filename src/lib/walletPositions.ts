@@ -20,8 +20,8 @@ export type WalletEventLike = {
 /**
  * open        bought, nothing sold yet
  * partial     some of the tokens were sold, a meaningful amount is still held
- * closed      everything bought has been sold (within dust tolerance)
- * exit_only   a sell with no matching buy in the synced history
+ * closed      a verified sale leaves a zero balance
+ * exit_only   unsupported movements or missing history prevent a reliable result
  */
 export type PositionStatus = "open" | "partial" | "closed" | "exit_only";
 
@@ -45,7 +45,7 @@ export type WalletPosition = {
   tokensSold: number;
   remainingTokens: number;
   incompleteHistory: boolean;
-  historyReason?: "transfer_in" | "unsupported";
+  historyReason?: "transfer_in" | "transfer_out" | "unsupported";
   lastBalance?: number;
   feesSol: number;
   measuredQuotes: boolean;
@@ -66,6 +66,8 @@ export function walletHistoryWarning(position: WalletPosition) {
   switch (position.historyReason) {
     case "transfer_in":
       return { title: "Transferred-in tokens", detail: "An incoming transfer supplied tokens used in this position. The transfer receipt does not show their original purchase cost, so realized profit is unavailable." };
+    case "transfer_out":
+      return { title: "Transferred-out tokens", detail: "Tokens left this wallet in a transfer. A transfer does not establish a sale price, so this position cannot be logged as a completed trade." };
     case "unsupported":
       return { title: "Unsupported wallet activity", detail: "A transaction changed this token balance outside the recognized buys and sells. Unsupported swaps or other balance movements can leave the trade amounts incomplete." };
     default:
@@ -140,7 +142,7 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
   const seen = new Set<string>();
   const ordered = events
     .filter(event => {
-      if (!event.mint || journaledSignatures.has(event.signature)) return false;
+      if (!event.mint || event.status === "imported" || journaledSignatures.has(event.signature)) return false;
       const key = JSON.stringify([event.wallet_link_id, event.signature, event.event_index]);
       if (seen.has(key)) return false;
       seen.add(key);
@@ -155,6 +157,16 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
   for (const event of orderWalletReceipts(ordered)) {
     const groupKey = `${event.wallet_link_id}:${event.mint}`;
     if (event.direction === "transfer" || event.direction === "unknown") {
+      const current = active.get(groupKey)?.position;
+      // A balance can drop to zero without a sale, or leave and return between
+      // fills. Neither proves a completed trade, even if the next balance matches.
+      if (current && !isClosed(current) && event.token_change !== 0) {
+        current.incompleteHistory = true;
+        if (event.direction === "unknown") current.historyReason = "unsupported";
+        else if (current.historyReason !== "unsupported" && event.token_change < 0) current.historyReason = "transfer_out";
+        else current.historyReason ??= "transfer_in";
+        current.lastBalance = event.raw?.balanceAfter;
+      }
       const movements = intervening.get(groupKey) ?? [];
       movements.push(event);
       intervening.set(groupKey, movements);
@@ -168,7 +180,10 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
     const tokenChange = Number(event.token_change) || 0;
     let entry = active.get(groupKey);
 
-    if (entry && event.direction === "buy" && (isClosed(entry.position) || entry.position.tokensBought === 0 || event.raw?.balanceBefore === 0)) {
+    // A later sell of transferred-in tokens cannot be part of a prior round trip.
+    if (entry && (isClosed(entry.position) || (event.direction === "buy" &&
+        (entry.position.tokensBought === 0 || event.raw?.balanceBefore === 0)))) {
+      if (!isClosed(entry.position) && entry.position.lastBalance !== 0) entry.position.incompleteHistory = true;
       finished.push(finalize(entry.position, entry.statuses));
       active.delete(groupKey);
       entry = undefined;
@@ -212,7 +227,20 @@ export function buildWalletPositions(events: WalletEventLike[], journaledSignatu
       }
     }
     position.lastBalance = event.raw?.balanceAfter;
-    const quoteAmount = event.direction === "buy" ? Math.max(0, -solChange - fee) : Math.max(0, solChange + fee);
+    const gross = Math.round(solChange * 1e9) + Math.round(fee * 1e9);
+    const quoteAmount = (event.direction === "buy" ? -gross : gross) / 1e9;
+    const { balanceBefore, balanceAfter } = event.raw ?? {};
+    if (typeof balanceBefore === "number" && typeof balanceAfter === "number" &&
+        (balanceBefore < 0 || balanceAfter < 0 || !Number.isFinite(balanceAfter) ||
+        Math.abs(balanceAfter - balanceBefore - tokenChange) >
+          4 * Number.EPSILON * Math.max(balanceBefore, balanceAfter, Math.abs(tokenChange)))) {
+      position.incompleteHistory = true;
+    }
+    if (quoteAmount <= 0 || !Number.isSafeInteger(gross) || fee < 0 || !Number.isFinite(event.fee_sol) ||
+        (event.direction === "buy" ? tokenChange <= 0 : tokenChange >= 0)) {
+      position.incompleteHistory = true;
+      position.historyReason = "unsupported";
+    }
     const fillId = event.id;
     if (event.direction === "buy") {
       if (!position.tokensBought) {
