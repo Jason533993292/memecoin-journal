@@ -97,6 +97,25 @@ test("guest choices return to the requested section and never need account stora
   await expect(reflection).toHaveValue("");
 });
 
+test("a blocked Google popup leaves the guest trade available for editing", async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  await visit(page);
+  await guest(page);
+  await press(page, "New Trade");
+  await page.getByLabel("Solana Contract Address").fill("QADEMO");
+  await page.getByLabel("Bought (SOL)").fill("1");
+  await page.getByLabel("Sold (SOL)").fill("1.2");
+  await press(page, "Save trade");
+  await expect(page.getByText("Trade saved in this tab")).toBeVisible();
+  await press(page, "Create account and keep my trades");
+  await press(page, "Continue with Google");
+  await expect(page.getByRole("alert").filter({ hasText: "Allow pop-ups" })).toBeVisible();
+  await press(page, "Close sign-in");
+  await press(page, "Trades");
+  await press(page, "Edit trade");
+  await expect(page.getByLabel("Sold (SOL)")).toHaveValue("1.2");
+});
+
 test("auth focus stays in the dialog and Escape closes one layer at a time", async ({ page }) => {
   await visit(page);
   await press(page, "Sign up");

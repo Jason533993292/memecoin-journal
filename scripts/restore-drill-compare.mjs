@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const EXACT_KINDS = new Set(["table_owner", "rls", "policy", "grant", "default_acl"]);
+const EXACT_KINDS = new Set(["table_owner", "rls", "policy", "grant", "default_acl", "column", "constraint", "index"]);
+
+function validCount(value) {
+  return /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value));
+}
 
 export function parseSnapshot(text) {
   const snapshot = new Map();
@@ -11,7 +15,7 @@ export function parseSnapshot(text) {
     if (!line) continue;
     const first = line.indexOf("|");
     const second = line.indexOf("|", first + 1);
-    if (first < 1 || second < first + 2) throw new Error(`Malformed restore-check row: ${line}`);
+    if (first < 1 || second < first + 2) throw new Error("Malformed restore-check row.");
     const kind = line.slice(0, first);
     const key = line.slice(first + 1, second);
     const value = line.slice(second + 1);
@@ -25,7 +29,12 @@ export function parseSnapshot(text) {
 export function compareSnapshots(source, restored, backupRows) {
   const failures = [];
   const notes = [];
+  if (!source.size || !restored.size) failures.push("Missing database snapshot");
   if (backupRows) {
+    if (!backupRows.size || [...backupRows.values()].some(row =>
+      row.kind !== "rows" || !/^public\.[a-z_][a-z0-9_]*$/.test(row.key) || !validCount(row.value))) {
+      failures.push("Invalid backup row manifest");
+    }
     const restoredRows = new Map([...restored].filter(([, row]) => row.kind === "rows"));
     for (const key of new Set([...backupRows.keys(), ...restoredRows.keys()])) {
       if (!backupRows.has(key) || backupRows.get(key)?.value !== restoredRows.get(key)?.value) failures.push(`${key}: backup row count mismatch`);
@@ -42,7 +51,7 @@ export function compareSnapshots(source, restored, backupRows) {
     if (expected.kind === "rows") {
       const sourceRows = Number(expected.value);
       const restoredRows = Number(actual.value);
-      if (!Number.isSafeInteger(sourceRows) || !Number.isSafeInteger(restoredRows)) {
+      if (!validCount(expected.value) || !validCount(actual.value)) {
         failures.push(`${compoundKey}: invalid row count`);
       } else if (!backupRows && restoredRows !== sourceRows) {
         failures.push(`${compoundKey}: restored has ${restoredRows}, production has ${sourceRows}`);
@@ -52,7 +61,7 @@ export function compareSnapshots(source, restored, backupRows) {
       continue;
     }
     if (EXACT_KINDS.has(expected.kind) && expected.value !== actual.value) {
-      failures.push(`${compoundKey}: security metadata differs`);
+      failures.push(`${compoundKey}: schema or security metadata differs`);
     }
   }
   return { failures, notes };

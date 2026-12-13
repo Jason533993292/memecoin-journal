@@ -1,4 +1,4 @@
-import { receiptEvidence, walletSwapCosts } from "./walletReceipt";
+import { readWalletReceipt } from "./walletReceipt";
 import { randomBytes } from "node:crypto";
 import bs58 from "bs58";
 import nacl from "tweetnacl";
@@ -12,7 +12,6 @@ const PRIVATE_RPC_URLS = [process.env.SOLANA_RPC_URL?.trim(), HELIUS_RPC_URL].fi
 const RPC_URLS = PRIVATE_RPC_URLS.length ? PRIVATE_RPC_URLS : ["https://api.mainnet-beta.solana.com", "https://rpc.ankr.com/solana"];
 const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 const TOKEN_PROGRAM_IDS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
-const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const TRANSACTION_BATCH_SIZE = 5;
 const TRANSACTION_BATCH_DELAY_MS = 650;
 const TRANSACTION_RETRY_DELAY_MS = 175;
@@ -20,7 +19,6 @@ const TRANSACTION_FETCH_DEADLINE_MS = 22_000;
 const SIGNATURE_PAGE_LIMIT = 30;
 const SIGNATURE_PAGE_DELAY_MS = 200;
 
-type RpcTokenBalance = { accountIndex?: number; mint?: string; owner?: string; uiTokenAmount?: { amount?: string; uiAmount?: number | null; uiAmountString?: string } };
 type WalletLinkRow = { id: string; user_id: string; address: string; label: string; last_synced_signature: string | null; last_synced_at: string | null; verified_at: string | null; created_at: string; updated_at: string };
 type ParsedEvent = { signature: string; event_index: number; block_time: string; mint: string; direction: "buy" | "sell" | "transfer" | "unknown"; sol_change: number; token_change: number; fee_sol: number; source: "rpc" | "webhook"; raw: NonNullable<Json> };
 type TokenSnapshot = { name: string; symbol: string; marketCapUsd: number | null };
@@ -50,7 +48,7 @@ async function rpc(body: unknown, isUsable: (payload: unknown) => boolean = usab
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
           cache: "no-store",
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(options.deadline ? Math.max(1, Math.min(timeoutMs, options.deadline - Date.now())) : timeoutMs),
         });
         if (!response.ok) continue;
         const payload = await response.json();
@@ -92,7 +90,8 @@ async function indexedSignatureWindow(address: string, cursor: string | null): P
     if (!response.ok) return null;
     const payload = await response.json() as { result?: { data?: SignatureRow[] }; error?: unknown };
     if (payload.error || !Array.isArray(payload.result?.data)) return null;
-    const rows = payload.result.data.filter((row): row is SignatureRow & { signature: string } => Boolean(row.signature));
+    const rows = payload.result.data.filter((row): row is SignatureRow & { signature: string } => Boolean(row?.signature) && !row.err);
+    if (rows.length !== payload.result.data.length || new Set(rows.map(row => row.signature)).size !== rows.length) return null;
     const ordered = rows.slice(0, SYNC_BATCH_LIMIT).map((row) => ({ signature: row.signature, blockTime: row.blockTime }));
     return {
       ordered,
@@ -106,8 +105,8 @@ async function indexedSignatureWindow(address: string, cursor: string | null): P
   }
 }
 
-async function fetchTransactions(signatures: Array<{ signature: string }>) {
-  const transactions = new Map<number, unknown>();
+async function fetchTransactions(signatures: SignatureWindow["ordered"], owner: string) {
+  const transactions = new Map<number, NonNullable<ReturnType<typeof readWalletReceipt>>>();
   const requests = signatures.map((item, index) => ({ jsonrpc: "2.0", id: index + 10, method: "getTransaction", params: [item.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1 }] }));
   const deadline = Date.now() + TRANSACTION_FETCH_DEADLINE_MS;
 
@@ -119,7 +118,9 @@ async function fetchTransactions(signatures: Array<{ signature: string }>) {
     try {
       const results = await rpc(batch, Array.isArray, { attempts: 2, timeoutMs: 4_000, deadline }) as Array<{ id?: number; result?: unknown }>;
       for (const result of results) {
-        if (typeof result.id === "number" && result.result && typeof result.result === "object" && "meta" in result.result && result.result.meta) transactions.set(result.id, result.result);
+        if (typeof result.id !== "number" || !batch.some(request => request.id === result.id)) continue;
+        const receipt = readWalletReceipt(result.result, signatures[result.id - 10], owner);
+        if (receipt) transactions.set(result.id, receipt);
       }
     } catch {
       // The unresolved signatures below receive targeted retries.
@@ -131,20 +132,20 @@ async function fetchTransactions(signatures: Array<{ signature: string }>) {
   for (const request of unresolved) {
     if (Date.now() >= deadline) break;
     try {
-      const payload = await rpc(
-        request,
-        (candidate) => Boolean(candidate && typeof candidate === "object" && !Array.isArray(candidate) && "result" in candidate && candidate.result && typeof candidate.result === "object" && "meta" in candidate.result && candidate.result.meta),
-        { attempts: 2, timeoutMs: 4_000, deadline },
-      ) as { result: unknown };
-      transactions.set(request.id, payload.result);
+      await rpc(request, (candidate) => {
+        if (!candidate || typeof candidate !== "object" || !("result" in candidate)) return false;
+        const receipt = readWalletReceipt(candidate.result, signatures[request.id - 10], owner);
+        if (!receipt) return false;
+        transactions.set(request.id, receipt);
+        return true;
+      }, { attempts: 2, timeoutMs: 4_000, deadline });
     } catch {
       // Report any still-unresolved signature without advancing the sync cursor.
     }
     await wait(TRANSACTION_RETRY_DELAY_MS);
   }
 
-  const missingIds = requests.filter((request) => !transactions.has(request.id)).map((request) => request.id);
-  return { transactions, missingIds };
+  return transactions;
 }
 
 async function assertLikelyWalletAddress(address: string) {
@@ -165,6 +166,7 @@ async function successfulSignatures(address: string, cursor: string | null, mode
     if (indexed) return indexed;
   }
   const rows: SignatureRow[] = [];
+  const seen = new Set<string>();
   let before: string | undefined;
   let successfulSeen = 0;
   let pageLimitHit = false;
@@ -177,9 +179,11 @@ async function successfulSignatures(address: string, cursor: string | null, mode
     if (incrementalWithCursor && cursor) options.until = cursor;
     if (before) options.before = before;
     const payload = await rpc({ jsonrpc: "2.0", id: 1, method: "getSignaturesForAddress", params: [address, options] }) as { result?: SignatureRow[] };
-    const pageRows = Array.isArray(payload.result) ? payload.result : [];
+    if (!Array.isArray(payload.result)) throw new Error("Missing wallet history. The sync cursor was not advanced.");
+    const pageRows = payload.result;
     for (const row of pageRows) {
-      if (!row.signature) continue;
+      if (!row?.signature || seen.has(row.signature)) throw new Error("Incomplete wallet history. The sync cursor was not advanced.");
+      seen.add(row.signature);
       rows.push(row);
       if (!row.err) successfulSeen += 1;
     }
@@ -196,20 +200,6 @@ async function successfulSignatures(address: string, cursor: string | null, mode
   }
 
   return planSignatureWindow(rows, { oldestFirst: mode === "incremental" });
-}
-
-function tokenAmount(balance: RpcTokenBalance) {
-  const amount = balance.uiTokenAmount?.uiAmount ?? Number(balance.uiTokenAmount?.uiAmountString || 0);
-  return Number.isFinite(amount) ? Number(amount) : 0;
-}
-
-function ownedTokenMap(items: RpcTokenBalance[] | undefined, owner: string) {
-  const map = new Map<string, number>();
-  for (const item of items || []) {
-    if (item.owner !== owner || !item.mint) continue;
-    map.set(item.mint, (map.get(item.mint) || 0) + tokenAmount(item));
-  }
-  return map;
 }
 
 // Sample only the hour preceding each execution. Sparse or unavailable history stays blank.
@@ -332,13 +322,13 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     : await successfulSignatures(link.address, cursor, mode);
   const { failedTransactions } = window;
   const signatures = window.ordered;
-  const { transactions: byId } = await fetchTransactions(signatures);
+  const byId = await fetchTransactions(signatures, link.address);
 
   // Keep the contiguous prefix the provider returned. Everything before the first missing
   // transaction is saved and the cursor stops there, so the next update retries the gap.
   const firstMissing = signatures.findIndex((_, index) => !byId.has(index + 10));
   const usableCount = firstMissing === -1 ? signatures.length : firstMissing;
-  if (requested && firstMissing !== -1) throw new Error("One or more receipts are unavailable. No transactions were imported.");
+  if (requested && firstMissing !== -1) throw new Error("Each receipt must match a successful, dated transaction involving this wallet. No transactions were imported.");
   if (firstMissing === 0) throw new Error("The provider did not return the transactions. Nothing was saved and the sync cursor was not advanced. Try again shortly.");
   const usable = signatures.slice(0, usableCount);
   const incomplete = usableCount < signatures.length;
@@ -348,35 +338,17 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   let unclassifiedTransactions = 0;
 
   usable.forEach((signature: { signature: string; blockTime?: number }, signatureIndex: number) => {
-    const tx = byId.get(signatureIndex + 10) as { blockTime?: number; slot?: number; meta?: { err?: unknown; innerInstructions?: Parameters<typeof walletSwapCosts>[2]; logMessages?: string[]; fee?: number; preBalances?: number[]; postBalances?: number[]; preTokenBalances?: RpcTokenBalance[]; postTokenBalances?: RpcTokenBalance[] }; transaction?: { signatures?: string[]; message?: { instructions?: Parameters<typeof receiptEvidence>[1]; accountKeys?: Array<string | { pubkey?: string }> } } } | null;
-    if (!tx?.meta) return;
-    const keys = tx.transaction?.message?.accountKeys || [];
-    const ownerIndex = keys.findIndex((key) => (typeof key === "string" ? key : key.pubkey) === link.address);
-    const before = ownedTokenMap(tx.meta.preTokenBalances, link.address);
-    const after = ownedTokenMap(tx.meta.postTokenBalances, link.address);
-    // Token-account receipts can name the linked wallet only in the RPC balance metadata.
-    const involvesWallet = ownerIndex >= 0 || before.size > 0 || after.size > 0;
-    if (requested && (tx.transaction?.signatures?.[0] !== signature.signature || tx.meta.err !== null ||
-        !involvesWallet || !tx.blockTime)) throw new Error("Each signature must be a successful, dated transaction involving this wallet.");
-    const feeSol = ownerIndex === 0 ? (tx.meta.fee || 0) / 1e9 : 0;
-    const solChange = ownerIndex >= 0 ? ((tx.meta.postBalances?.[ownerIndex] || 0) - (tx.meta.preBalances?.[ownerIndex] || 0)) / 1e9 : 0;
-    const evidence = receiptEvidence(tx.meta.logMessages ?? [], tx.transaction?.message?.instructions ?? [], link.address);
-    const tokenChanges = [...new Set([...before.keys(), ...after.keys()])].map((mint) => ({ mint, change: (after.get(mint) || 0) - (before.get(mint) || 0) })).filter((item) => Math.abs(item.change) > 0.000000001);
-    const wrappedSolChange = tokenChanges.find((item) => item.mint === WRAPPED_SOL_MINT)?.change;
-    const costs = walletSwapCosts(link.address, tx.transaction?.message?.instructions ?? [],
-      tx.meta.innerInstructions ?? [], feeSol, solChange, wrappedSolChange, { keys: keys.map(key => typeof key === "string" ? key : key.pubkey ?? ""), before: tx.meta.preTokenBalances, after: tx.meta.postTokenBalances, preBalances: tx.meta.preBalances });
-    const { quoteChange, effectiveSolChange } = costs;
-    const tradedTokens = tokenChanges.filter((item) => item.mint !== WRAPPED_SOL_MINT);
-    const blockTime = new Date((signature.blockTime || tx.blockTime || Math.floor(Date.now() / 1000)) * 1000).toISOString();
+    const receipt = byId.get(signatureIndex + 10);
+    if (!receipt) throw new Error("Missing receipt. The sync cursor was not advanced.");
+    const { before, after, solChange, feeSol, evidence, costs, tradedTokens, blockTime, slot, usedWrappedSol } = receipt;
+    const { effectiveSolChange } = costs;
     let transactionHasSwap = false;
     let transactionHasTransfer = false;
     tradedTokens.forEach((token, eventIndex) => {
-      const direction: ParsedEvent["direction"] = evidence.endsWith("-transfer") ? "transfer"
-        : evidence !== "swap" || tradedTokens.length !== 1 || ownerIndex < 0 ? "unknown"
-        : token.change > 0 && quoteChange < 0 ? "buy" : token.change < 0 && quoteChange > 0 ? "sell" : "unknown";
+      const { direction } = token;
       transactionHasSwap ||= direction === "buy" || direction === "sell";
       transactionHasTransfer ||= direction === "transfer";
-      events.push({ signature: signature.signature, event_index: eventIndex, block_time: blockTime, mint: token.mint, direction, sol_change: direction === "buy" || direction === "sell" ? effectiveSolChange : solChange, token_change: token.change, fee_sol: direction === "buy" || direction === "sell" ? costs.feeSol : feeSol, source: "rpc", raw: { measuredQuote: costs.measuredQuote, rentPaid: costs.rentPaid, rentReturned: costs.rentReturned, tipSol: costs.tipSol, unknownOutgoing: costs.unknownOutgoing, classification: direction, balanceBefore: before.get(token.mint) ?? 0, balanceAfter: after.get(token.mint) ?? 0, slot: tx.slot ?? 0, usedWrappedSol: typeof wrappedSolChange === "number" } });
+      events.push({ signature: signature.signature, event_index: eventIndex, block_time: blockTime, mint: token.mint, direction, sol_change: direction === "buy" || direction === "sell" ? effectiveSolChange : solChange, token_change: token.change, fee_sol: direction === "buy" || direction === "sell" ? costs.feeSol : feeSol, source: "rpc", raw: { measuredQuote: costs.measuredQuote, rentPaid: costs.rentPaid, rentReturned: costs.rentReturned, tipSol: costs.tipSol, unknownOutgoing: costs.unknownOutgoing, classification: direction, balanceBefore: before.get(token.mint) ?? 0, balanceAfter: after.get(token.mint) ?? 0, slot, usedWrappedSol } });
     });
     if (transactionHasSwap) swapTransactions += 1;
     else if (transactionHasTransfer || (evidence === "native-transfer" && !tradedTokens.length)) transferTransactions += 1;
@@ -429,8 +401,18 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
 
   const nextCursor = requested ? cursor : nextSyncCursor({ previousCursor: cursor, mode, window, usableCount });
   if (!requested) {
-    const { error: updateError } = await admin().from("wallet_links").update({ last_synced_signature: nextCursor, last_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", link.id);
+    // A repair or a slower tab must never overwrite a newer sync cursor.
+    const update = admin().from("wallet_links").update({
+      ...(mode === "incremental" ? { last_synced_signature: nextCursor } : {}),
+      last_synced_at: now, updated_at: now,
+    }).eq("user_id", userId).eq("id", link.id);
+    if (mode === "incremental") {
+      if (cursor === null) update.is("last_synced_signature", null);
+      else update.eq("last_synced_signature", cursor);
+    }
+    const { data: updated, error: updateError } = await update.select("id").maybeSingle();
     if (updateError) throw new Error(updateError.message);
+    if (!updated) throw new Error("The linked wallet changed during sync. Refresh its activity to continue.");
   }
   return {
     checkedTransactions: usable.length,
