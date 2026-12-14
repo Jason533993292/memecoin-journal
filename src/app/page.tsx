@@ -55,6 +55,7 @@ import LegalModal from "../components/LegalModal";
 import { buildDemoTrades } from "../lib/demoTrades";
 import { isTradeSyncMessage, publishTradeSync, TRADE_SYNC_CHANNEL } from "../lib/tradeSync";
 import AccessChoiceModal from "../components/AccessChoiceModal";
+import { PrivacyChoicesSlot } from "../components/PrivacyAnalytics";
 import GuestImportModal from "../components/GuestImportModal";
 import { clearGuestTrades, clearTransientGuestTrades, readTransientGuestTrades, writeTransientGuestTrades } from "../lib/guestSession";
 import { stripUndefinedFields } from "../lib/firestoreSanitize";
@@ -325,7 +326,7 @@ function PublicWorkspace() {
   return (
     <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
       <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={() => setPalette(true)} onOpenDailyRecap={() => setRecap(true)} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestAccountFeature()} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
-      <main className="mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-16 pt-20 md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)] md:pr-8 lg:pr-10 xl:pr-12">
+      <main className="mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-20 md:pb-16 md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)] md:pr-8 lg:pr-10 xl:pr-12">
         <div className={`public-session-banner mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${guestMode ? "guest-session-banner border-amber-300 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
           <div><strong>{guestMode ? "Temporary guest session" : "Explore before signing in"}</strong><span className="ml-2">{guestMode ? "Only saved trades can be imported. Download notes and research before signing in. Refreshing or closing clears this tab." : "Demo information is fictional and is never saved."}</span></div>
           <div className="flex gap-2">{guestMode && <button type="button" onClick={deleteGuestData} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100">Delete guest data</button>}<button type="button" onClick={() => openAuth(guestMode ? "signup" : "signin")} className="rounded-lg bg-[#1a73ca] px-3 py-1.5 font-semibold text-white hover:bg-[#155fa8]">{guestMode ? "Create account and keep my trades" : "Sign in"}</button></div>
@@ -351,6 +352,7 @@ function PublicWorkspace() {
               <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
               <span aria-hidden="true">·</span>
               <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
+              <PrivacyChoicesSlot location="footer" className="empty:hidden" />
             </div>
             <CommunityLinks />
           </div>
@@ -1055,12 +1057,13 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
           </div>
         </div>
       )}
-      <footer className="mt-auto border-t border-[#e9e9e7] px-4 py-4 text-center text-xs text-[#787774]">
+      <footer className="mt-auto mb-[calc(6rem+env(safe-area-inset-bottom))] border-t border-[#e9e9e7] px-4 py-4 text-center text-xs text-[#787774] md:mb-0">
         <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setCurrentTab("support")} className="hover:text-[#2383e2]">Support the project</button>
+        <PrivacyChoicesSlot location="footer" className="ml-3 inline-block empty:hidden" />
         <span className="mx-3" aria-hidden="true">·</span>
         <CommunityLinks className="inline-flex" />
       </footer>
