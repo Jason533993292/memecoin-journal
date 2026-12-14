@@ -174,11 +174,11 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           </div>
         </aside>
       ) : dismissed ? (
-        target && <button ref={shortcut} type="button" onClick={reopen} className="text-xs text-[var(--ui-muted)] underline underline-offset-2 hover:text-[var(--ui-text)]">
+        target && <button ref={shortcut} type="button" onClick={reopen} className="min-h-6 text-xs text-[var(--ui-muted)] underline underline-offset-2 hover:text-[var(--ui-text)]">
           Privacy choices
         </button>
       ) : (
-        <div className="fixed bottom-3 right-3 z-[139] inline-flex items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] pr-1 text-[var(--ui-muted)] shadow-sm">
+        <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-3 z-[139] inline-flex items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] pr-1 text-[var(--ui-muted)] shadow-sm md:bottom-3">
           <button
             ref={shortcut}
             type="button"
