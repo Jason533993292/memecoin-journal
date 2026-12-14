@@ -138,7 +138,9 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           ref={prompt}
           tabIndex={-1}
           aria-label="Optional visitor analytics choice"
-          className="fixed bottom-4 right-4 z-[140] w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl"
+          className={`rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl ${
+            host ? "" : "fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 z-[140] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto md:bottom-4 md:max-h-[calc(100dvh-2rem)]"
+          }`}
         >
           <button
             type="button"
