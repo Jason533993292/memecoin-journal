@@ -342,8 +342,9 @@ body:has(.backdrop) {
   text-align: center;
 }
 
-.privacy > aside, .privacy > button {
-  position: static;
+.privacy > aside, .privacy > button, .privacy > div {
+  position: relative;
+  inset: auto;
   margin-top: 18px;
 }
 
@@ -357,6 +358,7 @@ body:has(.backdrop) {
   .privacy > aside {
     display: grid;
     grid-template-columns: 1fr auto;
+    padding-right: 46px;
     column-gap: 22px;
     align-items: center;
   }

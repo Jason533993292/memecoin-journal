@@ -55,6 +55,7 @@ import LegalModal from "../components/LegalModal";
 import { buildDemoTrades } from "../lib/demoTrades";
 import { isTradeSyncMessage, publishTradeSync, TRADE_SYNC_CHANNEL } from "../lib/tradeSync";
 import AccessChoiceModal from "../components/AccessChoiceModal";
+import { PrivacyChoicesSlot } from "../components/PrivacyAnalytics";
 import GuestImportModal from "../components/GuestImportModal";
 import { clearGuestTrades, clearTransientGuestTrades, readTransientGuestTrades, writeTransientGuestTrades } from "../lib/guestSession";
 import { stripUndefinedFields } from "../lib/firestoreSanitize";
@@ -351,6 +352,7 @@ function PublicWorkspace() {
               <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
               <span aria-hidden="true">·</span>
               <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
+              <PrivacyChoicesSlot location="footer" className="empty:hidden" />
             </div>
             <CommunityLinks />
           </div>
@@ -1061,6 +1063,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
         <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setCurrentTab("support")} className="hover:text-[#2383e2]">Support the project</button>
+        <PrivacyChoicesSlot location="footer" className="ml-3 inline-block empty:hidden" />
         <span className="mx-3" aria-hidden="true">·</span>
         <CommunityLinks className="inline-flex" />
       </footer>

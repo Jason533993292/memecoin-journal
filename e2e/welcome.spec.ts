@@ -1,6 +1,50 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+test("dismissing analytics leaves consent unchanged and keeps privacy choices available", async ({ page }) => {
+  const analytics: string[] = [];
+  await page.route("https://www.googletagmanager.com/**", route => {
+    analytics.push(route.request().url());
+    return route.abort();
+  });
+  const savedChoice = () => page.evaluate(() => localStorage.getItem("memecoin_journal_analytics_consent_v1"));
+  const welcome = page.locator('[data-access-choice-hydrated="true"]');
+  const prompt = page.getByRole("complementary", { name: "Optional visitor analytics choice" });
+  const footerChoice = page.locator("footer").getByRole("button", { name: "Privacy choices", exact: true });
+
+  await page.goto("/");
+  await prompt.getByRole("button", { name: "Dismiss analytics prompt" }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(welcome.getByRole("button", { name: "Privacy choices" })).toBeFocused();
+  expect(await savedChoice()).toBeNull();
+  await page.reload();
+  await expect(welcome.getByRole("button", { name: "Privacy choices" })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  await welcome.getByRole("button", { name: "Sign up", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Create Free Account" })).toBeVisible();
+  await page.getByRole("button", { name: "Close sign-in" }).click();
+  await footerChoice.click();
+  await expect(prompt).toBeFocused();
+  await prompt.getByRole("button", { name: "No thanks" }).click();
+  await expect(footerChoice).toBeVisible();
+  expect(await savedChoice()).toBe("deny");
+  expect(analytics).toEqual([]);
+});
+
+test("hiding the floating shortcut moves it to the footer and preserves the prior decision", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "No thanks" }).click();
+  await page.locator('[data-access-choice-hydrated="true"]').getByRole("button", { name: "Close", exact: true }).click();
+  const hide = page.getByRole("button", { name: "Hide privacy shortcut" });
+  await hide.click();
+  await expect(hide).toHaveCount(0);
+  const footerChoice = page.locator("footer").getByRole("button", { name: "Privacy choices", exact: true });
+  await footerChoice.press("Enter");
+  await page.getByRole("button", { name: "Dismiss analytics prompt" }).press("Enter");
+  await expect(footerChoice).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem("memecoin_journal_analytics_consent_v1"))).toBe("deny");
+});
+
 test("welcome previews keep the actions in place and the privacy panel closes independently", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ reducedMotion: "reduce" });
