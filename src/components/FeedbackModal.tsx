@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bug, ChevronDown, History, Lightbulb, MessageSquare, Send, X } from "lucide-react";
 import type { User } from "firebase/auth";
 import type { FeedbackCategory } from "@/lib/feedback";
+import type { FeedbackDraft } from "@/lib/signInIntent";
 import { useToast } from "./Toast";
 
 type FeedbackModalProps = {
@@ -11,7 +12,8 @@ type FeedbackModalProps = {
   onClose: () => void;
   user: User | null;
   currentSection: string;
-  onRequestSignIn?: () => void;
+  initialDraft?: FeedbackDraft;
+  onRequestSignIn?: (draft: FeedbackDraft) => void;
 };
 
 const categories: Array<{ id: FeedbackCategory; label: string; description: string; icon: typeof Bug }> = [
@@ -48,10 +50,10 @@ function deviceName() {
   return "Unknown device";
 }
 
-export default function FeedbackModal({ isOpen, onClose, user, currentSection, onRequestSignIn }: FeedbackModalProps) {
+export default function FeedbackModal({ isOpen, onClose, user, currentSection, onRequestSignIn, initialDraft }: FeedbackModalProps) {
   const { showToast } = useToast();
-  const [category, setCategory] = useState<FeedbackCategory>("bug");
-  const [message, setMessage] = useState("");
+  const [category, setCategory] = useState<FeedbackCategory>(initialDraft?.category ?? "bug");
+  const [message, setMessage] = useState(initialDraft?.message ?? "");
   const [allowReply, setAllowReply] = useState(true);
   const [company, setCompany] = useState("");
   const [sending, setSending] = useState(false);
@@ -116,7 +118,7 @@ export default function FeedbackModal({ isOpen, onClose, user, currentSection, o
 
   const submit = async () => {
     if (!user) {
-      onRequestSignIn?.();
+      onRequestSignIn?.({ category, message });
       return;
     }
     const clean = message.trim();

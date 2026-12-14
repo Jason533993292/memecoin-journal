@@ -49,7 +49,8 @@ import {
 interface WalletsViewProps {
   guestCapital?: number;
   onGuestCapital?: (capital: number) => void;
-  onRequestSignIn?: () => void;
+  initialAction?: "add-wallet" | "wallet-sync";
+  onRequestSignIn?: (feature: "add-wallet" | "wallet-sync") => void;
   trades: Trade[];
   solPrice?: number;
   onViewSaved?: (id: string) => void;
@@ -62,7 +63,7 @@ function createLocalId(prefix: string) {
   return `${prefix}-${globalThis.crypto.randomUUID()}`;
 }
 
-export default function WalletsView({ guestCapital, onGuestCapital, onRequestSignIn, trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
+export default function WalletsView({ guestCapital, onGuestCapital, initialAction, onRequestSignIn, trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const storagePrefix = `memecoin_journal_${user?.uid || "guest"}_`;
@@ -78,7 +79,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, onRequestSig
   const [tempPaperCapital, setTempPaperCapital] = useState("25.0");
 
   // Modals & form state
-  const [isAddingWallet, setIsAddingWallet] = useState(false);
+  const [isAddingWallet, setIsAddingWallet] = useState(initialAction === "add-wallet");
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
   const [newWalletName, setNewWalletName] = useState("");
   const [newWalletBalance, setNewWalletBalance] = useState("");
@@ -403,7 +404,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, onRequestSig
             <button
               data-tour="new-wallet"
               onClick={() => {
-                if (!user) { onRequestSignIn?.(); return; }
+                if (!user) { onRequestSignIn?.("add-wallet"); return; }
                 setEditingWallet(null);
                 setNewWalletName("");
                 setNewWalletBalance("");
@@ -426,7 +427,9 @@ export default function WalletsView({ guestCapital, onGuestCapital, onRequestSig
         </div>
       )}
 
-      <WalletSyncPanel onViewSaved={onViewSaved} solPrice={solPrice} onImportWalletTrade={onImportWalletTrade} existingWalletSignatures={trades.flatMap((trade) => trade.walletSourceSignatures || [])} />
+      <WalletSyncPanel focusAddress={initialAction === "wallet-sync"}
+        onRequestSignIn={onRequestSignIn ? () => onRequestSignIn("wallet-sync") : undefined}
+        onViewSaved={onViewSaved} solPrice={solPrice} onImportWalletTrade={onImportWalletTrade} existingWalletSignatures={trades.flatMap((trade) => trade.walletSourceSignatures || [])} />
 
       <div>
         <div data-tour="paper-capital" className="bg-white border border-[#e9e9e7] rounded-xl p-4 shadow-xs space-y-3">
@@ -555,6 +558,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, onRequestSig
             <input
               type="text"
               placeholder="Wallet Name (e.g. BullX Sniper)"
+              autoFocus={initialAction === "add-wallet"}
               value={newWalletName}
               onChange={(e) => setNewWalletName(e.target.value)}
               required
@@ -610,7 +614,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, onRequestSig
           </p>
           <button
             type="button"
-            onClick={() => user ? setIsAddingWallet(true) : onRequestSignIn?.()}
+            onClick={() => user ? setIsAddingWallet(true) : onRequestSignIn?.("wallet-sync")}
             className="mt-4 rounded-lg bg-[#1a73ca] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#155fa8]"
           >
             {user ? "Add a real wallet" : "Sign in to link a wallet"}

@@ -180,7 +180,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           Privacy choices
         </button>
       ) : (
-        <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-3 z-[139] inline-flex items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] pr-1 text-[var(--ui-muted)] shadow-sm md:bottom-3">
+        <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-3 z-[139] inline-flex items-center rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface)] pr-1 text-[var(--ui-muted)] shadow-sm md:bottom-3 md:left-auto md:right-3">
           <button
             ref={shortcut}
             type="button"

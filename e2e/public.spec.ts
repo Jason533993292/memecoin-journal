@@ -48,11 +48,12 @@ test("visitors can explore first and choose guest mode only when recording", asy
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: /new trade/i }).first().click();
-  await expect(page.getByRole("heading", { name: "Trade less blindly. Review every decision." })).toBeVisible();
-  await page.getByRole("button", { name: "Guest mode", exact: true }).focus();
-  await expect(page.getByText("Try trades, notes and research in this tab. Wallet sync and AI require sign-in. Refreshing or closing clears guest work.")).toBeVisible();
+  const prompt = page.getByRole("dialog", { name: "New trade" });
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText("Guest mode is temporary");
+  await expect(page.getByRole("group", { name: "Workspace previews" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Guest mode", exact: true }).click();
+  await prompt.getByRole("button", { name: "Guest mode", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome to Memecoin Journal" })).toBeVisible();
   await page.getByRole("button", { name: /skip tutorial/i }).click();
   await expect(page.getByRole("heading", { name: /log new trade/i })).toBeVisible();

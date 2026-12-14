@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { rememberRedirect } from "@/lib/signInIntent";
 import {
   auth,
   googleProvider,
@@ -125,6 +126,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await signInWithPopup(auth, googleProvider);
       return;
     }
+    rememberRedirect();
     await signInWithRedirect(auth, googleProvider);
   };
 

@@ -111,8 +111,11 @@ try {
     await accessChoice.getByRole("button", { name: "Close", exact: true }).click();
     await accessChoice.waitFor({ state: "detached", timeout: 10_000 });
   }
-  const signInMode = page.locator(".public-session-banner").getByRole("button", { name: "Sign in", exact: true });
-  await signInMode.click({ timeout: 30_000 });
+  await page.locator('[data-tour="nav-wallets"]:visible').click();
+  await page.getByRole("dialog", { name: "Wallets" }).getByRole("button", { name: "Guest mode" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "Sign in to sync a wallet" }).click();
+  await page.getByRole("dialog", { name: "Sign-in required" }).getByRole("button", { name: "Sign in", exact: true }).click();
   try {
     await page.getByRole("heading", { name: "Memecoin Trade Journal", exact: true }).waitFor({ timeout: 30_000 });
     await page.locator(".public-auth-modal form").waitFor({ timeout: 30_000 });
@@ -132,8 +135,11 @@ try {
     const visibleText = (await page.locator("body").innerText()).replace(/\s+/g, " ").trim().slice(0, 1200);
     throw new Error(`Email sign-in did not reach the journal. Visible page: ${visibleText}`, { cause: error });
   }
-  await dismissTour(page);
-
+  await page.getByLabel("Public Solana address to link").waitFor({ state: "visible", timeout: 30_000 });
+  if (await page.getByRole("button", { name: "Skip tutorial" }).isVisible()) {
+    throw new Error("The welcome tour covered the requested wallet feature after sign-in.");
+  }
+  console.log("PASS email sign-in returned the guest to linked wallet activity.");
   await page.getByRole("button", { name: /New Trade/ }).click();
   const createDialog = page.getByRole("dialog", { name: "Log New Trade" });
   await createDialog.getByLabel("Solana Contract Address").fill("11111111111111111111111111111111");

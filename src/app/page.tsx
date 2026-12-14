@@ -55,6 +55,8 @@ import LegalModal from "../components/LegalModal";
 import { buildDemoTrades } from "../lib/demoTrades";
 import { isTradeSyncMessage, publishTradeSync, TRADE_SYNC_CHANNEL } from "../lib/tradeSync";
 import AccessChoiceModal from "../components/AccessChoiceModal";
+import SignInPrompt from "../components/SignInPrompt";
+import { features, readSignInIntent, setSignInIntent, type Feature, type FeedbackDraft, type SignInIntent } from "@/lib/signInIntent";
 import { PrivacyChoicesSlot } from "../components/PrivacyAnalytics";
 import GuestImportModal from "../components/GuestImportModal";
 import { clearGuestTrades, clearTransientGuestTrades, readTransientGuestTrades, writeTransientGuestTrades } from "../lib/guestSession";
@@ -95,20 +97,6 @@ function SectionLoading() {
 
 function MainApp() {
   const { user, loading: authLoading, backendSetupError, retryBackendSetup, logout } = useAuth();
-  const [pendingGuestTrades, setPendingGuestTrades] = useState<Trade[]>(() => readTransientGuestTrades());
-  const [importVersion, setImportVersion] = useState(0);
-
-  useEffect(() => {
-    if (!user) return;
-    const refresh = window.setTimeout(() => setPendingGuestTrades(readTransientGuestTrades()), 0);
-    return () => window.clearTimeout(refresh);
-  }, [user]);
-
-  // The public workspace must never be held behind Firebase restoring a
-  // session. This also keeps the app usable when the auth service is slow or
-  // temporarily unreachable; an existing account replaces this view as soon
-  // as Firebase confirms it. Keeping this as one stable branch also preserves
-  // visitor choices while Firebase finishes its first auth check.
   if (authLoading) return <main className="min-h-screen bg-white p-8"><LoadingState label="Restoring your journal session" /></main>;
   if (!user) return <PublicWorkspace />;
   if (backendSetupError) {
@@ -125,6 +113,15 @@ function MainApp() {
       </main>
     );
   }
+  return <SignedInWorkspace key={user.uid} user={user} />;
+}
+
+function SignedInWorkspace({ user }: { user: User }) {
+  // Resolve the guest import before opening the requested editor or tour.
+  const [pendingGuestTrades, setPendingGuestTrades] = useState(readTransientGuestTrades);
+  const [arrival] = useState(readSignInIntent);
+  useEffect(() => { setSignInIntent(null); }, []);
+
   const importGuestTrades = async () => {
     for (const [index, guestTrade] of pendingGuestTrades.entries()) {
       const { id, ...trade } = guestTrade;
@@ -144,7 +141,6 @@ function MainApp() {
     clearGuestTrades(window.sessionStorage);
     clearTransientGuestTrades();
     setPendingGuestTrades([]);
-    setImportVersion((version) => version + 1);
   };
 
   const discardGuestTrades = () => {
@@ -153,17 +149,18 @@ function MainApp() {
     setPendingGuestTrades([]);
   };
 
-  return <>
-    <AuthenticatedApp key={`${user.uid}:${importVersion}`} user={user} suppressWelcomeTour={pendingGuestTrades.length > 0} />
-    {pendingGuestTrades.length > 0 && <GuestImportModal count={pendingGuestTrades.length} onImport={importGuestTrades} onDiscard={discardGuestTrades} />}
-  </>;
+  if (pendingGuestTrades.length > 0) {
+    return <GuestImportModal count={pendingGuestTrades.length} onImport={importGuestTrades} onDiscard={discardGuestTrades} />;
+  }
+  return <AuthenticatedApp user={user} arrival={arrival} />;
 }
 
 function PublicWorkspace() {
   const { showToast } = useToast();
   const [currentTab, setCurrentTab] = useState("dashboard");
   const [accessChoiceOpen, setAccessChoiceOpen] = useState(true);
-  const [accessChoicePurpose, setAccessChoicePurpose] = useState<"entry" | "trade" | "feature">("entry");
+  const trigger = useRef<HTMLElement | null>(null);
+  const [prompt, setPrompt] = useState<{ feature: Feature; anchor: HTMLElement | null } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [legalPanel, setLegalPanel] = useState<"privacy" | "terms" | null>(null);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
@@ -175,7 +172,8 @@ function PublicWorkspace() {
   const [guestMode, setGuestMode] = useState(false);
   const [guestTutorialOpen, setGuestTutorialOpen] = useState(false);
   const [guestFeedbackOpen, setGuestFeedbackOpen] = useState(false);
-  const [destination, setDestination] = useState<string | null>(null);
+  const [feedbackDraft, setFeedbackDraft] = useState<FeedbackDraft>();
+  const [destination, setDestination] = useState<Feature | null>(null);
   const [guestNotes, setGuestNotes] = useState([blankNote]);
   const [noteIndex, setNoteIndex] = useState(0);
   const [ideas, setIdeas] = useState<ResearchItem[]>([]);
@@ -204,6 +202,7 @@ function PublicWorkspace() {
   }, [palette]);
 
   useEffect(() => {
+    setSignInIntent(null);
     // Remove temporary data written by older builds. The current guest session
     // deliberately starts clean after every refresh.
     clearGuestTrades(window.sessionStorage);
@@ -229,26 +228,21 @@ function PublicWorkspace() {
     return () => controller.abort();
   }, []);
 
+  const requestFeature = (feature: Feature) => {
+    const anchor = trigger.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setPrompt({ feature, anchor: anchor === document.body ? null : anchor });
+  };
   const requestPersonalAction = () => {
     if (guestMode) { setPublicDemoVisible(false); setTradeModalOpen(true); }
-    else {
-      setAccessChoicePurpose("trade");
-      setAccessChoiceOpen(true);
-    }
-  };
-  const requestAccountFeature = () => {
-    if (guestMode) { openAuth("signin"); return; }
-    setAccessChoicePurpose("feature");
-    setAccessChoiceOpen(true);
+    else requestFeature("trade");
   };
   const startGuestTour = () => {
     if (!guestMode) {
-      requestAccountFeature();
+      requestFeature("tour");
       return;
     }
     setGuestFeedbackOpen(false);
     setCurrentTab("dashboard");
-    setAccessChoicePurpose("entry");
     setDestination(null);
     setGuestTutorialOpen(true);
   };
@@ -257,6 +251,8 @@ function PublicWorkspace() {
     setDemoVisible(visible);
   };
   const chooseGuest = () => {
+    setDestination(prompt?.feature ?? null);
+    setPrompt(null);
     setGuestMode(true);
     setPublicDemoVisible(false);
     setAccessChoiceOpen(false);
@@ -266,21 +262,21 @@ function PublicWorkspace() {
   const finishGuestTour = () => {
     setGuestTutorialOpen(false);
     setGuestFeedbackOpen(false);
-    if (destination) setCurrentTab(destination);
-    if (accessChoicePurpose === "trade") setTradeModalOpen(true);
-    setAccessChoicePurpose("entry");
+    if (destination) setCurrentTab(features[destination].tab);
+    if (destination === "trade") setTradeModalOpen(true);
     setDestination(null);
-  };
-  const closeAccessChoice = () => {
-    setDestination(null);
-    setAccessChoicePurpose("entry");
-    setAccessChoiceOpen(false);
   };
   const openAuth = (mode: "signin" | "signup") => {
+    setSignInIntent(prompt ? { feature: prompt.feature, feedback: prompt.feature === "feedback" ? feedbackDraft : undefined } : null);
+    setPrompt(null);
     setDestination(null);
     setAuthMode(mode);
     setAccessChoiceOpen(false);
     setAuthOpen(true);
+  };
+  const closeAuth = () => {
+    setSignInIntent(null);
+    setAuthOpen(false);
   };
   const saveGuestTrades = (next: Trade[]) => {
     if (!writeTransientGuestTrades(next)) {
@@ -320,12 +316,15 @@ function PublicWorkspace() {
   };
   const navigate = (tab: string) => {
     if (guestMode || ["dashboard", "journal", "statistics", "guide", "support"].includes(tab)) setCurrentTab(tab);
-    else { setDestination(tab); requestAccountFeature(); }
+    else if (tab === "daily-journal" || tab === "wallets" || tab === "research" || tab === "ai-coach") requestFeature(tab);
   };
 
   return (
-    <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
-      <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={() => setPalette(true)} onOpenDailyRecap={() => setRecap(true)} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestAccountFeature()} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
+    <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans"
+      onClickCapture={event => { trigger.current = event.target instanceof Element ? event.target.closest("button") : null; }}
+      onKeyDownCapture={() => { trigger.current = null; }}
+    >
+      <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={() => setPalette(true)} onOpenDailyRecap={() => setRecap(true)} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestFeature("feedback")} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
       <main className="mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-20 md:pb-16 md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)] md:pr-8 lg:pr-10 xl:pr-12">
         <div className={`public-session-banner mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${guestMode ? "guest-session-banner border-amber-300 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
           <div><strong>{guestMode ? "Temporary guest session" : "Explore before signing in"}</strong><span className="ml-2">{guestMode ? "Only saved trades can be imported. Download notes and research before signing in. Refreshing or closing clears this tab." : "Demo information is fictional and is never saved."}</span></div>
@@ -335,15 +334,17 @@ function PublicWorkspace() {
           Fictional demo trades are showing. Your guest trades are kept separately.
           <button onClick={() => setPublicDemoVisible(false)} className="font-semibold underline">Show my guest trades</button>
         </div>}
-        {currentTab === "dashboard" && <DashboardView trades={activeTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} onNavigateTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenRuleEditor={requestAccountFeature} onOpenGoalEditor={requestAccountFeature} onOpenDailyRecap={() => setRecap(true)} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} loading={false} solPrice={solPrice} preferencesStorageKey="memecoin_journal_public_dashboard_cards" onSelectTrade={setInspect} demoMode={demoVisible} onDemoModeChange={setPublicDemoVisible} />}
+        {currentTab === "dashboard" && <DashboardView trades={activeTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} onNavigateTab={navigate} onOpenNewTrade={requestPersonalAction}
+          onOpenRuleEditor={() => requestFeature("rules")} onOpenGoalEditor={() => requestFeature("goals")} onOpenDailyRecap={() => setRecap(true)}
+          aiBrief={null} onRefreshAiBrief={() => requestFeature("ai-coach")} loadingAi={false} loading={false} solPrice={solPrice} preferencesStorageKey="memecoin_journal_public_dashboard_cards" onSelectTrade={setInspect} demoMode={demoVisible} onDemoModeChange={setPublicDemoVisible} />}
         {currentTab === "journal" && <TradeJournalView userId="guest-session" trades={activeTrades} solPrice={solPrice} onOpenNewTrade={requestPersonalAction} onTradeDeleted={() => undefined} onOpenEditTrade={canEditGuest ? setEditingGuestTrade : undefined} onSelectTrade={setInspect} readOnly />}
         {currentTab === "daily-journal" && (guestTutorialOpen
           ? <DailyJournalView userId="guest-session" trades={activeTrades} tutorialMode />
           : <GuestJournal notes={guestNotes} trades={guestTrades} index={noteIndex} select={setNoteIndex} change={setGuestNotes} />)}
-        {currentTab === "wallets" && <WalletsView trades={activeTrades} solPrice={solPrice} guestCapital={paperCapital} onGuestCapital={setPaperCapital} onRequestSignIn={() => openAuth("signin")} />}
+        {currentTab === "wallets" && <WalletsView trades={activeTrades} solPrice={solPrice} guestCapital={paperCapital} onGuestCapital={setPaperCapital} onRequestSignIn={requestFeature} />}
         {currentTab === "statistics" && <StatisticsView trades={activeTrades} solPrice={solPrice} onSelectTrade={setInspect} />}
         {currentTab === "research" && <ResearchView userId="guest-session" trades={guestTrades} guestItems={ideas} onGuestItems={setIdeas} />}
-        {currentTab === "ai-coach" && <AiCoachView onRequestSignIn={() => openAuth("signin")} trades={activeTrades} aiBrief={null} onRefreshAiBrief={requestAccountFeature} loadingAi={false} />}
+        {currentTab === "ai-coach" && <AiCoachView onRequestSignIn={() => requestFeature("ai-coach")} trades={activeTrades} aiBrief={null} onRefreshAiBrief={() => requestFeature("ai-coach")} loadingAi={false} />}
         {currentTab === "guide" && <GuideView onStartTour={startGuestTour} />}
         {currentTab === "support" && <SupportView />}
         <footer className="mt-10 border-t border-[#e9e9e7] py-4 text-xs text-[#787774]">
@@ -358,8 +359,9 @@ function PublicWorkspace() {
           </div>
         </footer>
       </main>
-      {accessChoiceOpen && <AccessChoiceModal onClose={closeAccessChoice} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
-      {authOpen && <AuthModal key={authMode} initialMode={authMode} guestMode={guestMode} onClose={() => setAuthOpen(false)} onOpenLegal={setLegalPanel} />}
+      {accessChoiceOpen && <AccessChoiceModal onClose={() => setAccessChoiceOpen(false)} onGuest={chooseGuest} onSignUp={() => openAuth("signup")} onSignIn={() => openAuth("signin")} />}
+      {prompt && <SignInPrompt {...prompt} onGuest={chooseGuest} onCancel={() => setPrompt(null)} onSignIn={() => openAuth("signin")} />}
+      {authOpen && <AuthModal key={authMode} initialMode={authMode} guestMode={guestMode} onClose={closeAuth} onOpenLegal={setLegalPanel} />}
       <LegalModal kind={legalPanel} onClose={() => setLegalPanel(null)} onChange={setLegalPanel} />
       {tradeModalOpen && <LogTradeModal isOpen onClose={() => setTradeModalOpen(false)} onTradeLogged={() => undefined} onGuestTradeLogged={addGuestTrade} guestMode guestDraft={guestDraft} initialData={null} solPrice={solPrice} trades={guestTrades} rules={DEFAULT_RULES} goals={DEFAULT_GOALS} />}
       {guestTutorialOpen && <WelcomeTourModal guest isOpen onClose={finishGuestTour} onComplete={finishGuestTour} onNavigateTab={navigate} />}
@@ -377,20 +379,31 @@ function PublicWorkspace() {
       {recap && <DailyRecapModal isOpen onClose={() => setRecap(false)} trades={activeTrades} solPrice={solPrice} />}
       {palette && <CommandPaletteModal isOpen onClose={() => setPalette(false)} onNavigateTab={navigate}
         onOpenNewTrade={requestPersonalAction} trades={activeTrades} onSelectTrade={setInspect} />}
-      {guestFeedbackOpen && <FeedbackModal isOpen onClose={() => setGuestFeedbackOpen(false)} user={null} currentSection={currentTab} onRequestSignIn={() => { setGuestFeedbackOpen(false); openAuth("signin"); }} />}
+      {guestFeedbackOpen && !authOpen && <FeedbackModal isOpen initialDraft={feedbackDraft}
+        onClose={() => { setGuestFeedbackOpen(false); setFeedbackDraft(undefined); }}
+        user={null} currentSection={currentTab}
+        onRequestSignIn={draft => { setFeedbackDraft(draft); requestFeature("feedback"); }} />}
     </div>
   );
 }
 
-function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; suppressWelcomeTour?: boolean }) {
+function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent | null }) {
   const { showToast } = useToast();
   const currentTabStorageKey = `memecoin_journal_${user.uid}_current_tab`;
-  const [currentTab, setCurrentTab] = useState<string>(() => {
+  const [currentTab, switchTab] = useState<string>(() => {
+    if (arrival) return features[arrival.feature].tab;
     const allowed = new Set(["dashboard", "journal", "daily-journal", "wallets", "statistics", "research", "ai-coach", "guide", "support"]);
     if (typeof window !== "undefined" && /^#trades(?:\?|$)/.test(window.location.hash)) return "journal";
     const saved = typeof window === "undefined" ? null : localStorage.getItem(currentTabStorageKey);
     return saved && allowed.has(saved) ? saved : "dashboard";
   });
+  const [walletAction, setWalletAction] = useState(
+    arrival?.feature === "add-wallet" || arrival?.feature === "wallet-sync" ? arrival.feature : undefined
+  );
+  const setCurrentTab = useCallback((tab: string) => {
+    setWalletAction(undefined);
+    switchTab(tab);
+  }, []);
   const sidebarCollapsed = useLocalStorageValue("memecoin_journal_sidebar_collapsed") === "true";
   const demoMode = useLocalStorageValue(`memecoin_journal_${user.uid}_demo_mode`) === "true";
   const [trades, setTrades] = useState<Trade[]>([]);
@@ -400,9 +413,9 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
   const [solPrice, setSolPrice] = useState<number>(0);
 
   // Modals & Drawers
-  const [isNewTradeModalOpen, setIsNewTradeModalOpen] = useState(false);
-  const [isRuleEditorOpen, setIsRuleEditorOpen] = useState(false);
-  const [isGoalEditorOpen, setIsGoalEditorOpen] = useState(false);
+  const [isNewTradeModalOpen, setIsNewTradeModalOpen] = useState(arrival?.feature === "trade");
+  const [isRuleEditorOpen, setIsRuleEditorOpen] = useState(arrival?.feature === "rules");
+  const [isGoalEditorOpen, setIsGoalEditorOpen] = useState(arrival?.feature === "goals");
   const [isDailyRecapOpen, setIsDailyRecapOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
@@ -412,11 +425,12 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
   const [tradeToDeleteDirectly, setTradeToDeleteDirectly] = useState<string | null>(null);
   const [isAccountDeletionOpen, setIsAccountDeletionOpen] = useState(false);
   const [isTradingDataDeletionOpen, setIsTradingDataDeletionOpen] = useState(false);
-  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(arrival?.feature === "feedback");
   const [legalPanel, setLegalPanel] = useState<"privacy" | "terms" | null>(null);
   const welcomeStorageKey = `memecoin_journal_${user.uid}_welcome_complete`;
   const welcomeComplete = useLocalStorageValue(welcomeStorageKey) === "true";
-  const [welcomeTourOverride, setWelcomeTourOverride] = useState<boolean | null>(null);
+  // An explicit return takes priority for this visit without marking the tour complete.
+  const [welcomeTourOverride, setWelcomeTourOverride] = useState<boolean | null>(arrival ? arrival.feature === "tour" : null);
 
   useEffect(() => {
     writeLocalStorageValue(currentTabStorageKey, currentTab);
@@ -461,7 +475,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
   }, []);
 
   const demoTrades = useMemo(() => buildDemoTrades(), []);
-  const isWelcomeTourOpen = !suppressWelcomeTour && (welcomeTourOverride ?? (!loading && !welcomeComplete && trades.length < 10));
+  const isWelcomeTourOpen = !loading && (welcomeTourOverride ?? (!welcomeComplete && trades.length < 10));
   const tutorialDemoMode = isWelcomeTourOpen && !loading && trades.length === 0;
   const isExampleMode = demoMode || tutorialDemoMode;
   const activeTrades = isExampleMode ? demoTrades : trades;
@@ -682,7 +696,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isWelcomeTourOpen]);
+  }, [isWelcomeTourOpen, setCurrentTab]);
 
   const refreshAiBrief = useCallback(async (
     providerOverride?: "deepseek" | "gemini" | "openai",
@@ -840,7 +854,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
           />
         )}
 
-        {currentTab === "wallets" && <WalletsView key={user.uid} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
+        {currentTab === "wallets" && <WalletsView key={user.uid} initialAction={walletAction} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
           try {
             const refreshed = await listSupabaseTrades(user.uid);
             setTrades(refreshed);
@@ -936,7 +950,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
       />}
 
       {/* Rule Editor Modal */}
-      {isRuleEditorOpen && <RuleEditorModal
+      {isRuleEditorOpen && !loading && !permissionError && <RuleEditorModal
         key={`${user.uid}:rule-editor`}
         isOpen={isRuleEditorOpen}
         onClose={() => setIsRuleEditorOpen(false)}
@@ -945,7 +959,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
       />}
 
       {/* Goal Tracker Editor Modal */}
-      {isGoalEditorOpen && <GoalEditorModal
+      {isGoalEditorOpen && !loading && !permissionError && <GoalEditorModal
         key={`${user.uid}:goal-editor`}
         isOpen={isGoalEditorOpen}
         onClose={() => setIsGoalEditorOpen(false)}
@@ -1002,6 +1016,7 @@ function AuthenticatedApp({ user, suppressWelcomeTour = false }: { user: User; s
 
       <FeedbackModal
         isOpen={isFeedbackOpen}
+        initialDraft={arrival?.feedback}
         onClose={() => setIsFeedbackOpen(false)}
         user={user}
         currentSection={currentTab}
