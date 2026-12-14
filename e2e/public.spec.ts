@@ -61,7 +61,7 @@ test("visitors can explore first and choose guest mode only when recording", asy
 
   await page.getByRole("button", { name: "Daily Journal", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Trade less blindly. Review every decision." })).toHaveCount(0);
-  await expect(page.getByText("Daily Journal", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Daily Journal", exact: true })).toBeVisible();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.reload();
