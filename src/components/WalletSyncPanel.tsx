@@ -25,7 +25,14 @@ async function authenticatedFetch(user: NonNullable<ReturnType<typeof useAuth>["
   return payload;
 }
 
-export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solPrice, existingWalletSignatures = [] }: { solPrice: number; onImportWalletTrade?: () => void; onViewSaved?: (id: string) => void; existingWalletSignatures?: string[] }) {
+export default function WalletSyncPanel({ onImportWalletTrade, onViewSaved, solPrice, existingWalletSignatures = [], focusAddress, onRequestSignIn }: {
+  solPrice: number;
+  onImportWalletTrade?: () => void;
+  onViewSaved?: (id: string) => void;
+  existingWalletSignatures?: string[];
+  focusAddress?: boolean;
+  onRequestSignIn?: () => void;
+}) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [links, setLinks] = useState<WalletLink[]>([]);
@@ -283,6 +290,7 @@ ${pricingNotes.join("\n")}`.trim(),
     <section data-tour="wallet-sync" className="rounded-xl border border-[#e9e9e7]" aria-labelledby="wallet-sync-guest-heading">
       <div className="rounded-[9px] bg-white p-4 shadow-xs">
         <div className="flex items-start gap-3"><span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size={18}/></span><div><h2 id="wallet-sync-guest-heading" className="text-sm font-semibold text-[#37352f]">Linked wallet activity <BetaBadge /></h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#787774]">Account holders can link a public Solana address and review supported swaps before adding them to the journal. Guest mode shows this preview only; it never asks for a private key or seed phrase.</p></div></div>
+        {onRequestSignIn && <button type="button" className="mt-3 rounded-lg bg-[#1a73ca] px-3 py-2 text-xs font-semibold text-white" onClick={onRequestSignIn}>Sign in to sync a wallet</button>}
         <div data-tour="wallet-review" className="mt-4 rounded-lg border border-[#e9e9e7] p-3 text-xs">
           <strong>Sample position · Fictional</strong>
           <p className="mt-1">Bought 1 SOL · Sold 1.20 SOL · Fees and tips 0.02 SOL · Net +0.18 SOL</p>
@@ -300,7 +308,7 @@ ${pricingNotes.join("\n")}`.trim(),
 
       <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
         <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Wallet label (e.g. Phantom main)" maxLength={80} className="rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 text-xs text-[#37352f] focus:border-blue-500 focus:outline-none"/>
-        <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Public Solana address" aria-label="Public Solana address to link" className="rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 font-mono text-xs text-[#37352f] focus:border-blue-500 focus:outline-none"/>
+        <input autoFocus={focusAddress} value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Public Solana address" aria-label="Public Solana address to link" className="rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 font-mono text-xs text-[#37352f] focus:border-blue-500 focus:outline-none"/>
         <button type="button" onClick={() => void linkWallet()} disabled={busyId === "link" || !address.trim()} className="flex items-center justify-center gap-2 rounded-lg bg-[#1a73ca] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{busyId === "link" ? <Loader2 size={13} className="animate-spin"/> : <Link2 size={13}/>}Link wallet</button>
       </div>
 
