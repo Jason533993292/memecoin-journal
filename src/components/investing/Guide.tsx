@@ -1,145 +1,149 @@
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { RiskBar } from "./Editors";
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, X } from "lucide-react";
+import { utcDay, type InvestingBook } from "@/lib/investing";
+import { lessons, practiceBook } from "./walkthrough";
+import { useSpotlight } from "./useSpotlight";
 import type { Page } from "./workspace";
 
-const steps: { page: Page; title: string; copy: string; sample: string; detail: string }[] = [
-  {
-    page: "Overview",
-    title: "Keep two kinds of holdings separate",
-    copy: "Use spot for long-term investments. Give each swing its own plan so a short-term exit never consumes your long-term units.",
-    sample: "1 ETH held · 0.5 ETH in a swing",
-    detail: "Selling 0.5 ETH from the swing leaves the 1 ETH spot holding untouched.",
-  },
-  {
-    page: "Strategies",
-    title: "Write rules you can check",
-    copy: "Open New strategy. Start from a template or write your own conditions, timeframe and exit rule. Select Use strategy to attach a copy to a swing.",
-    sample: "Retest · 4H · Two conditions met",
-    detail: "Later changes to the strategy won’t change the original checklist.",
-  },
-  {
-    page: "Swings",
-    title: "Define the risk first",
-    copy: "Enter your entry, stop and target. Type a quantity or calculate it from your risk amount. Write down your reason. A plan alone changes no balances.",
-    sample: "2 units · $100 entry · $95 stop · $115 target",
-    detail: "At the planned size, 1R is $10 of risk. The target represents $30, or 3R, before fees.",
-  },
-  {
-    page: "Swings",
-    title: "Log what filled",
-    copy: "Use Log entry for an actual buy. The first fill locks your plan. Use Add buy or Log exit to scale in or out, entering the actual price and fees each time.",
-    sample: "Buy 2 at $100 · $2 fee",
-    detail: "The remaining cost is $202, or $101 per unit. The open position has no realized loss.",
-  },
-  {
-    page: "Transactions",
-    title: "Check a partial exit",
-    copy: "Log a sale of one unit at $110 with a $1 fee from that swing. Inspect or correct fills in Transactions before reviewing. Same-day fills keep their recording order.",
-    sample: "How much profit is realized?",
-    detail:
-      "Proceeds are $109. Subtract the $101 cost for one unit to get $8. The other unit still has a $101 basis.",
-  },
-  {
-    page: "Performance",
-    title: "Review after the last sale",
-    copy: "Selling the last unit closes the swing. Review why you exited, what you learned and whether you’d repeat it. Start a fresh plan for a re-entry.",
-    sample: "Sell the last unit at $115 · $1 fee",
-    detail: "The second sale adds $13. Total net is $21, or 2.1R. Performance counts one closed swing.",
-  },
-  {
-    page: "Recurring",
-    title: "Track recurring purchases",
-    copy: "Set a budget and interval. When the reminder is due, confirm the actual purchase. Each confirmation advances the due date by one interval.",
-    sample: "$50 every 7 days",
-    detail: "This is an in-app reminder. It never submits orders, sends money or creates fictional buys.",
-  },
-  {
-    page: "Theses",
-    title: "Have a reason to revisit",
-    copy: "Record your investment case, risks, horizon and what would change your mind. When the review date arrives it appears in the queue. Plan swing copies the idea without changing the thesis.",
-    sample: "Review in 30 days",
-    detail: "Use Edit thesis to update the reasoning and choose a new date.",
-  },
-  {
-    page: "Overview",
-    title: "Keep prices and records current",
-    copy: "Add a dated USD price for each asset to estimate unrealized P&L. Update it after a new fill. Use Data & export for backups, and return to the main journal for account controls.",
-    sample: "Everything here was an example",
-    detail: "No records were saved. You can reopen this tutorial at any time.",
-  },
-];
-
-export function Guide({ finish }: { finish: (page?: Page) => void }) {
+export function Guide({
+  children,
+  close,
+  finish,
+}: {
+  children: (section: Page, example: InvestingBook) => ReactNode;
+  close: () => void;
+  finish: (section: Page) => void;
+}) {
+  const [day] = useState(utcDay);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
-  const step = steps[index];
-  const last = index === steps.length - 1;
+  const step = lessons[index];
+  const last = index === lessons.length - 1;
+  const { dialog, surface, spot, panel } = useSpotlight(step.target);
+  const previous = () => setIndex((i) => Math.max(0, i - 1));
+  const next = () => (last ? finish("Overview") : setIndex((i) => Math.min(i + 1, lessons.length - 1)));
+
   return (
-    <div className="cj-stack">
-      <div className="cj-tour-progress" aria-hidden="true">
-        {steps.map((s, i) => (
-          <i key={s.title} data-done={i <= index} />
-        ))}
-      </div>
-      <div key={index} aria-live="polite" className="cj-stack cj-step">
-        <span className="cj-kicker">
-          {step.page} · {index + 1} of {steps.length}
-        </span>
-        <h3>{step.title}</h3>
-        <p>{step.copy}</p>
-        <div className="cj-callout">
-          <strong>{step.sample}</strong>
-          {index === 2 && <RiskBar risk={10} reward={30} />}
-          {index === 4 && (
-            <div className="cj-actions">
-              {["$8", "$9", "$18"].map((option) => (
-                <button
-                  className="cj-action"
-                  key={option}
-                  aria-pressed={option === answer}
-                  onClick={() => setAnswer(option)}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-          )}
-          {(index !== 4 || answer) && (
-            <p>
-              {index === 4 && (answer === "$8" ? "Correct. " : "Account for both fees. ")}
-              {step.detail}
-            </p>
-          )}
+    <dialog
+      ref={dialog}
+      className="cj-guide"
+      aria-label="Crypto tutorial"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onKeyDown={(event) => {
+        if (event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return;
+        const key = event.key.toLowerCase();
+        if (!["k", "l", "arrowleft", "arrowright"].includes(key)) return;
+        event.preventDefault();
+        if (!event.repeat) {
+          if (key === "k" || key === "arrowleft") previous();
+          else next();
+        }
+      }}
+    >
+      <div className="cj-guide-surface" key={step.page} ref={surface} inert aria-hidden="true">
+        <div className="cj-header">
+          <div className="cj-width cj-row">
+            <strong>Crypto Journal</strong>
+            <span className="cj-badge">Practice portfolio</span>
+          </div>
         </div>
+        <div className="cj-width">{children(step.page, practiceBook(step, day))}</div>
       </div>
-      <div className="cj-row">
-        <button className="cj-link" onClick={() => finish(step.page)}>
-          Open {step.page}
-        </button>
-        <div className="cj-actions">
-          {index > 0 && (
-            <button className="cj-action" onClick={() => setIndex(index - 1)}>
-              <ArrowLeft />
-              Back
-            </button>
-          )}
-          <button className="cj-primary" onClick={() => (last ? finish("Overview") : setIndex(index + 1))}>
+      <button
+        ref={spot}
+        className="cj-highlight"
+        tabIndex={-1}
+        aria-label={last ? "Finish from highlighted feature" : "Advance from highlighted feature"}
+        onClick={next}
+      />
+      <section ref={panel} className="cj-guide-panel">
+        <header>
+          <span className="cj-guide-count">
+            <span>Practice · </span> {index + 1} of {lessons.length}
+          </span>
+          <button
+            className="cj-link cj-guide-jump"
+            title="Leave practice and open this section in your journal"
+            aria-label={"Open " + step.page}
+            onClick={() => finish(step.page)}
+          >
+            {step.page} <ArrowUpRight />
+          </button>
+          <button className="cj-link" aria-label="Close panel" onClick={close}>
+            <X />
+          </button>
+        </header>
+        <div className="cj-tour-progress" aria-hidden="true">
+          {lessons.map(({ target }, i) => (
+            <i key={target} data-done={i <= index} />
+          ))}
+        </div>
+        <div
+          className="cj-guide-body"
+          aria-live="polite"
+          aria-atomic="true"
+          tabIndex={0}
+          role="region"
+          aria-label="Tutorial instructions"
+        >
+          <div key={step.target} className="cj-step">
+            <h2>
+              <span className="sr-only">
+                {step.page}, step {index + 1} of {lessons.length}.{" "}
+              </span>
+              {step.title}
+            </h2>
+            <p>{step.copy}</p>
+            {step.target === "sale" ? (
+              <>
+                <div className="cj-actions">
+                  {["$8", "$9", "$18"].map((option) => (
+                    <button
+                      key={option}
+                      className="cj-action"
+                      aria-pressed={option === answer}
+                      onClick={() => setAnswer(option)}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+                <p className="cj-callout">
+                  {answer
+                    ? (answer === "$8" ? "Correct. " : "Account for both fees. ") + step.tip
+                    : "Count only the unit you sold. Pick an amount to check your answer."}
+                </p>
+              </>
+            ) : (
+              <p className="cj-callout">{step.tip}</p>
+            )}
+          </div>
+        </div>
+        <footer>
+          <button className="cj-link" onClick={previous} disabled={!index} aria-keyshortcuts="K ArrowLeft">
+            <ArrowLeft /> Back <kbd aria-hidden="true">K</kbd>
+          </button>
+          <button className="cj-link" onClick={close}>
+            Skip tutorial
+          </button>
+          <button className="cj-primary" onClick={next} aria-keyshortcuts="L ArrowRight">
             {last ? (
               <>
-                Finish
-                <Check />
+                Finish <Check />
               </>
             ) : (
               <>
-                Continue
+                Continue <kbd aria-hidden="true">L</kbd>
                 <ArrowRight />
               </>
             )}
           </button>
-        </div>
-      </div>
-    </div>
+        </footer>
+      </section>
+    </dialog>
   );
 }
 

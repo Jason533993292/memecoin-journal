@@ -183,7 +183,7 @@ export default function Performance({ book, ledger, navigate, open }: ViewProps)
         </div>
       ) : (
         <>
-          <dl className="cj-panel cj-stats cj-wide">
+          <dl className="cj-panel cj-stats cj-wide" data-cj-guide="results">
             <div>
               <dt>Realized net</dt>
               <dd className={tone(results.net)}>{signed(results.net)}</dd>

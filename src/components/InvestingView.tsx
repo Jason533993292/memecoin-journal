@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -21,13 +21,14 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { User } from "@/lib/firebase";
-import { buildLedger, investingLimit } from "@/lib/investing";
+import { buildLedger, investingLimit, type InvestingBook } from "@/lib/investing";
 import LegalModal from "./LegalModal";
 import { PrivacyChoicesSlot } from "./PrivacyAnalytics";
 import ThemePreviewControl from "./ThemePreviewControl";
 import { Activity, Recurring, Theses } from "./investing/Activity";
 import Performance from "./investing/Performance";
-import Portfolio from "./investing/Portfolio";
+import Portfolio, { type ViewProps } from "./investing/Portfolio";
+import { Guide } from "./investing/Guide";
 import RecordDialog, { SaveProblem } from "./investing/RecordDialog";
 import { Strategies, Swings } from "./investing/Swings";
 import { useBook } from "./investing/useBook";
@@ -67,7 +68,7 @@ function Workspace({ user, onLeave }: { user: User; onLeave: () => void }) {
   const [focusId, setFocusId] = useState<string>();
   const [editor, setEditor] = useState<Editor>();
   const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
-  const [action, form] = actions[page];
+  const form = actions[page][1];
   function navigate(next: Page, id?: string) {
     setPage(next);
     setFocusId(id);
@@ -107,12 +108,6 @@ function Workspace({ user, onLeave }: { user: User; onLeave: () => void }) {
     return () => window.removeEventListener("keydown", shortcut);
   }, [editor, legal, snapshot, busy, conflict, form, setError]);
 
-  const props = snapshot && {
-    book: snapshot.book,
-    ledger: buildLedger(snapshot.book.transactions),
-    open,
-    navigate,
-  };
   return (
     <div className="crypto-book">
       <header className="cj-header">
@@ -146,108 +141,58 @@ function Workspace({ user, onLeave }: { user: User; onLeave: () => void }) {
         </div>
       </header>
       <main className="cj-width">
-        {props && snapshot ? (
+        {snapshot ? (
           <>
-            <nav aria-label="Investing sections" className="cj-nav">
-              {sections.map(([key, Icon]) => (
-                <button
-                  key={key}
-                  aria-current={page === key ? "page" : undefined}
-                  onClick={() => navigate(key)}
-                >
-                  <Icon size={16} />
-                  {key}
-                </button>
-              ))}
-            </nav>
-            <div className="cj-row cj-title">
-              <div>
-                <p className="cj-kicker">Spot &amp; swing · USD</p>
-                <h1>{page === "Overview" ? "Portfolio overview" : page}</h1>
-              </div>
-              <div className="cj-actions">
-                <button className="cj-action" onClick={() => open({ kind: "tour" })}>
-                  <CircleHelp />
-                  Tutorial
-                </button>
-                {page === "Overview" && (
-                  <button className="cj-action" onClick={() => open({ kind: "fill" })}>
-                    <ArrowLeftRight />
-                    Log spot trade
-                  </button>
+            <JournalPage
+              page={page}
+              book={snapshot.book}
+              focusId={focusId}
+              live={{ open, navigate, busy, save: state.save }}
+            >
+              <div role="status" aria-live="polite" className="cj-notice">
+                {notice && (
+                  <span>
+                    <Check size={16} />
+                    {notice}
+                  </span>
                 )}
-                <button className="cj-primary" aria-keyshortcuts="N" onClick={() => open(form)}>
-                  <Plus />
-                  {action}
-                </button>
               </div>
-            </div>
-            <div role="status" aria-live="polite" className="cj-notice">
-              {notice && (
-                <span>
-                  <Check size={16} />
-                  {notice}
-                </span>
+              {!editor && <SaveProblem state={state} />}
+              {snapshot.usedBytes >= investingLimit * 0.85 && (
+                <p className="cj-callout">
+                  Preview storage is almost full.{" "}
+                  <button className="cj-link" onClick={() => open({ kind: "data" })}>
+                    Data &amp; export
+                  </button>
+                </p>
               )}
-            </div>
-            {!editor && <SaveProblem state={state} />}
-            {snapshot.usedBytes >= investingLimit * 0.85 && (
-              <p className="cj-callout">
-                Preview storage is almost full.{" "}
-                <button className="cj-link" onClick={() => open({ kind: "data" })}>
-                  Data &amp; export
-                </button>
-              </p>
-            )}
-            <div key={page + (focusId ?? "")} className="cj-stack cj-view">
-              {page === "Overview" && <Portfolio {...props} />}
-              {page === "Swings" && <Swings {...props} focusId={focusId} />}
-              {page === "Strategies" && <Strategies {...props} />}
-              {page === "Transactions" && <Activity {...props} />}
-              {page === "Recurring" && <Recurring {...props} busy={busy} save={state.save} />}
-              {page === "Theses" && <Theses {...props} />}
-              {page === "Performance" && <Performance {...props} />}
-            </div>
-            <footer className="cj-footer cj-row">
-              <div className="cj-actions">
-                <button className="cj-link" onClick={() => open({ kind: "data" })}>
-                  <Database />
-                  Data &amp; export
-                </button>
-                <button className="cj-link" onClick={() => open({ kind: "privacy" })}>
-                  Privacy policy
-                </button>
-                <button className="cj-link" onClick={() => open({ kind: "terms" })}>
-                  Terms of service
-                </button>
-                <PrivacyChoicesSlot location="footer" inline className="empty:hidden" />
-              </div>
-              <details>
-                <summary>
-                  Shortcuts <ChevronDown size={14} />
-                </summary>
-                <small>
-                  N · New item on this page
-                  <br />? · Tutorial
-                  <br />
-                  Esc · Close panel
-                </small>
-              </details>
-            </footer>
-            {editor && (
-              <RecordDialog
-                state={state}
-                editor={editor}
+            </JournalPage>
+            {editor?.kind === "tour" ? (
+              <Guide
                 close={close}
-                finish={(next, id) => {
+                finish={(next) => {
                   close();
-                  if (next) navigate(next, id);
+                  navigate(next);
                 }}
-                full={(kind) => {
-                  close();
-                  setLegal(kind);
-                }}
-              />
+              >
+                {(section, example) => <JournalPage page={section} book={example} />}
+              </Guide>
+            ) : (
+              editor && (
+                <RecordDialog
+                  state={state}
+                  editor={editor}
+                  close={close}
+                  finish={(next, id) => {
+                    close();
+                    if (next) navigate(next, id);
+                  }}
+                  full={(kind) => {
+                    close();
+                    setLegal(kind);
+                  }}
+                />
+              )
             )}
             <LegalModal kind={legal} onChange={setLegal} onClose={() => setLegal(null)} />
           </>
@@ -270,5 +215,105 @@ function Workspace({ user, onLeave }: { user: User; onLeave: () => void }) {
         )}
       </main>
     </div>
+  );
+}
+
+// The tutorial renders the same controls with a practice book. It never receives
+// the account's data, editor or persistence callbacks.
+const ignore = () => {};
+const ignoreSave = async () => false;
+
+function JournalPage({
+  page,
+  focusId,
+  book,
+  live,
+  children,
+}: {
+  page: Page;
+  focusId?: string;
+  book: InvestingBook;
+  live?: Pick<ViewProps, "open" | "navigate"> & Pick<ReturnType<typeof useBook>, "busy" | "save">;
+  children?: ReactNode;
+}) {
+  const { open, navigate } = live ?? { open: ignore, navigate: ignore };
+  const props = { book, ledger: buildLedger(book.transactions), open, navigate };
+  const [action, form] = actions[page];
+  return (
+    <>
+      <nav aria-label="Investing sections" className="cj-nav">
+        {sections.map(([key, Icon]) => (
+          <button key={key} aria-current={page === key ? "page" : undefined} onClick={() => navigate(key)}>
+            <Icon size={16} />
+            {key}
+          </button>
+        ))}
+      </nav>
+      <div className="cj-row cj-title">
+        <div>
+          <p className="cj-kicker">Spot &amp; swing · USD</p>
+          <h1>{page === "Overview" ? "Portfolio overview" : page}</h1>
+        </div>
+        <div className="cj-actions">
+          <button className="cj-action" onClick={() => open({ kind: "tour" })}>
+            <CircleHelp />
+            Tutorial
+          </button>
+          {page === "Overview" && (
+            <button className="cj-action" data-cj-guide="spot" onClick={() => open({ kind: "fill" })}>
+              <ArrowLeftRight />
+              Log spot trade
+            </button>
+          )}
+          <button
+            className="cj-primary"
+            data-cj-guide="plan"
+            aria-keyshortcuts="N"
+            onClick={() => open(form)}
+          >
+            <Plus />
+            {action}
+          </button>
+        </div>
+      </div>
+      {children}
+      <div key={page + (focusId ?? "")} className="cj-stack cj-view">
+        {page === "Overview" && <Portfolio {...props} />}
+        {page === "Swings" && <Swings {...props} focusId={focusId} />}
+        {page === "Strategies" && <Strategies {...props} />}
+        {page === "Transactions" && <Activity {...props} />}
+        {page === "Recurring" && (
+          <Recurring {...props} busy={live?.busy ?? false} save={live?.save ?? ignoreSave} />
+        )}
+        {page === "Theses" && <Theses {...props} />}
+        {page === "Performance" && <Performance {...props} />}
+      </div>
+      <footer className="cj-footer cj-row">
+        <div className="cj-actions">
+          <button className="cj-link" data-cj-guide="export" onClick={() => open({ kind: "data" })}>
+            <Database />
+            Data &amp; export
+          </button>
+          <button className="cj-link" onClick={() => open({ kind: "privacy" })}>
+            Privacy policy
+          </button>
+          <button className="cj-link" onClick={() => open({ kind: "terms" })}>
+            Terms of service
+          </button>
+          {live && <PrivacyChoicesSlot location="footer" inline className="empty:hidden" />}
+        </div>
+        <details>
+          <summary>
+            Shortcuts <ChevronDown size={14} />
+          </summary>
+          <small>
+            N · New item on this page
+            <br />? · Tutorial
+            <br />
+            Esc · Close panel
+          </small>
+        </details>
+      </footer>
+    </>
   );
 }

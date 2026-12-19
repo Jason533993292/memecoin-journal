@@ -95,7 +95,7 @@ function DueList({ book, ledger, open, navigate }: ViewProps) {
   const [all, setAll] = useState(false);
   return (
     <section className="cj-panel cj-inbox">
-      <div className="cj-row">
+      <div className="cj-row" data-cj-guide="queue">
         <h2 className="cj-inline">
           <Bell size={17} /> Review queue
         </h2>
@@ -151,7 +151,7 @@ export default function Portfolio(props: ViewProps) {
       <div className="cj-lead">
         <section className="cj-panel cj-hero">
           <LedgerArt />
-          <div className="cj-balance">
+          <div className="cj-balance" data-cj-guide="basis">
             <p>Open cost basis · USD</p>
             <strong>{money(basis)}</strong>
             <span>
@@ -275,6 +275,7 @@ export default function Portfolio(props: ViewProps) {
                     )}
                     <button
                       className="cj-action"
+                      data-cj-guide="price"
                       onClick={() => open({ kind: "price", position: p, item: mark })}
                     >
                       <ScanLine />

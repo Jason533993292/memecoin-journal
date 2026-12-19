@@ -113,7 +113,11 @@ export function Recurring({
               </div>
               <div className="cj-actions">
                 {item.active && (
-                  <button className="cj-action" onClick={() => open({ kind: "fill", plan: item })}>
+                  <button
+                    className="cj-action"
+                    data-cj-guide="reminder"
+                    onClick={() => open({ kind: "fill", plan: item })}
+                  >
                     Record completed purchase
                     <ArrowRight />
                   </button>
@@ -191,7 +195,7 @@ export function Theses({ book, open }: ViewProps) {
               {item.reviewDate <= utcDay() ? "Review due" : "Review"} · {item.reviewDate}
             </small>
             <p className="cj-note">{item.reasoning}</p>
-            <div className="cj-callout">
+            <div className="cj-callout" data-cj-guide="thesis">
               <p>Risks · {item.risks}</p>
               <p>Invalidation · {item.invalidation}</p>
             </div>

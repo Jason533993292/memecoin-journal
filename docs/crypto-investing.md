@@ -4,7 +4,12 @@
 
 Sign in with the invited, verified account. Open **Workspace → Crypto investing · Private** at the top of the sidebar. On a smaller screen or with a collapsed sidebar, use **Crypto** in the header. Switching workspaces remembers the choice on this device for that user. A pending guest import, sign-in action or explicit trade link takes priority. Switching directly from a filtered Trades tab keeps its filter in the current history entry. Refresh stays in Crypto Journal. Returning restores the filter without repeating the original sign-in action.
 
-The **Tutorial** opens a worked example without saving records. Press **?** to replay it, **N** to add an item for the current section, or **Esc** to close a panel. Privacy policy, Terms of service and Data & export are in the footer. Use **Memecoin Journal** to return to the main journal or access full account controls.
+Choose **Tutorial** or press **?** for a 15-step guided practice portfolio. Follow a sample swing from its first plan through a partial exit, fees and a final review. The examples stay in memory and never save to your journal.
+
+- Click the highlight or **Continue** to advance. Use **Back** to revisit a step. The left and right arrows or **K** and **L** also work.
+- **Skip tutorial**, **Esc** and the close button return to your original view with filters intact. The section name in the tutorial opens that section of your own journal. **Finish** returns to Overview.
+
+Outside the tutorial, press **N** to add an item for the current section or **Esc** to close a panel. Privacy policy, Terms of service and Data & export are in the footer. Use **Memecoin Journal** to return to the main journal or access full account controls.
 
 ## Recording a trade
 
