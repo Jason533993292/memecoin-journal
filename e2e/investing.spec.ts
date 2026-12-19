@@ -645,3 +645,46 @@ test("anonymous visits cannot read or save investing records", async ({ request,
     await expect(response.json()).resolves.toEqual({ error: "Not found." });
   }
 });
+
+test("switching from filtered trades remembers the chosen workspace without losing the filter", async ({
+  page,
+  baseURL,
+}) => {
+  const { email, store } = await connect(page, baseURL);
+  await login(page, email);
+  await click(page, "Trades");
+  const wins = page.getByRole("button", { name: /^Win \(/ });
+  await wins.click();
+  await expect(page).toHaveURL(/#trades\?result=Win$/);
+  await switchToInvesting(page);
+  await expect(page.locator(".crypto-book")).toBeVisible();
+  await page.reload();
+  await expect(button(page, "Memecoin Journal")).toBeVisible();
+  await click(page, "Memecoin Journal");
+  await expect(page).toHaveURL(/#trades\?result=Win$/);
+  await expect(wins).toHaveClass(/font-semibold/);
+  expect(store.writes).toBe(0);
+});
+
+test("returning to Memecoin Journal never replays the original sign-in action", async ({ page, baseURL }) => {
+  const { email, store } = await connect(page, baseURL);
+  await page.goto("/");
+  const welcome = page.locator('[data-access-choice-hydrated="true"]');
+  await welcome.getByRole("button", { name: "No thanks" }).click();
+  await welcome.getByRole("button", { name: "Close", exact: true }).click();
+  await click(page, "New Trade");
+  await page.getByRole("dialog").getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-value");
+  await click(page, "Sign In to Journal");
+  await expect(page.getByLabel("Solana Contract Address")).toBeVisible();
+  await click(page, "Close trade entry");
+  await expect(page.getByLabel("Solana Contract Address")).toHaveCount(0);
+  await click(page, "Wallets");
+  await expect(button(page, "New Wallet")).toBeVisible();
+  await switchToInvesting(page);
+  await click(page, "Memecoin Journal");
+  await expect(button(page, "New Wallet")).toBeVisible();
+  await expect(page.getByLabel("Solana Contract Address")).toHaveCount(0);
+  expect(store.writes).toBe(0);
+});
