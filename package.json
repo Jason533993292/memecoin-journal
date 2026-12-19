@@ -33,6 +33,7 @@
     "@internationalized/date": "3.12.4",
     "@supabase/supabase-js": "^2.117.2",
     "bs58": "^6.0.0",
+    "decimal.js-light": "2.5.1",
     "firebase": "^12.19.0",
     "firebase-admin": "13.10.0",
     "lucide-react": "^1.47.0",

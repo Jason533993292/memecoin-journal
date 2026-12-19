@@ -10,8 +10,7 @@ import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
-import { canUseInvesting } from "../lib/investing";
-const InvestingView = dynamic(() => import("../components/InvestingView"));
+const InvestingView = dynamic(() => import("../components/InvestingView"), { loading: () => <SectionLoading /> });
 import CommunityLinks from "../components/CommunityLinks";
 import LoadingState from "../components/LoadingState";
 import { fetchWithTimeout } from "../lib/fetchWithTimeout";
@@ -116,10 +115,45 @@ function MainApp() {
   return <SignedInWorkspace key={user.uid} user={user} />;
 }
 
+const tradesFragment = /^#trades(?:\?|$)/;
+
+// A trade filter is a deep link on entry. While viewing the other workspace,
+// retain it only in this browser history entry so refresh stays in Crypto.
+function switchTradeFragment(toInvesting: boolean, fromTrades: boolean) {
+  const url = new URL(window.location.href);
+  const state = { ...window.history.state };
+  if (toInvesting) {
+    if (!tradesFragment.test(url.hash)) return;
+    if (fromTrades) state.journalReturnFilter = url.hash;
+    else delete state.journalReturnFilter;
+    url.hash = "";
+  } else {
+    const saved = state.journalReturnFilter;
+    if (typeof saved !== "string" || !tradesFragment.test(saved)) return;
+    delete state.journalReturnFilter;
+    if (!url.hash) url.hash = saved;
+  }
+  window.history.replaceState(state, "", url);
+}
+
 function SignedInWorkspace({ user }: { user: User }) {
   // Resolve the guest import before opening the requested editor or tour.
   const [pendingGuestTrades, setPendingGuestTrades] = useState(readTransientGuestTrades);
-  const [arrival] = useState(readSignInIntent);
+  const [arrival, setArrival] = useState(readSignInIntent);
+  const { investingEnabled } = useAuth();
+  const workspaceKey = `memecoin_journal_${user.uid}_workspace`;
+  const [investing, setInvesting] = useState(() => {
+    if (!investingEnabled || arrival || pendingGuestTrades.length || tradesFragment.test(window.location.hash)) return false;
+    try { return localStorage.getItem(workspaceKey) === "investing"; } catch { return false; }
+  });
+  const switchWorkspace = (next: boolean, fromTrades = false) => {
+    // A one-time sign-in destination must not run again on a workspace remount.
+    setArrival(null);
+    switchTradeFragment(next, fromTrades);
+    writeLocalStorageValue(workspaceKey, next ? "investing" : null);
+    setInvesting(next);
+    window.scrollTo({top: 0, behavior: "instant"});
+  };
   useEffect(() => { setSignInIntent(null); }, []);
 
   const importGuestTrades = async () => {
@@ -152,7 +186,16 @@ function SignedInWorkspace({ user }: { user: User }) {
   if (pendingGuestTrades.length > 0) {
     return <GuestImportModal count={pendingGuestTrades.length} onImport={importGuestTrades} onDiscard={discardGuestTrades} />;
   }
-  return <AuthenticatedApp user={user} arrival={arrival} />;
+  // Mount only one workspace. Memecoin shortcuts, account polling and the
+  // public tutorial should never run behind the private investing editor.
+  if (investingEnabled && investing) return <InvestingView key={user.uid} onLeave={() => switchWorkspace(false)} />;
+  return (
+    <AuthenticatedApp
+      user={user}
+      arrival={arrival}
+      openInvesting={investingEnabled ? (fromTrades) => switchWorkspace(true, fromTrades) : undefined}
+    />
+  );
 }
 
 function PublicWorkspace() {
@@ -387,13 +430,13 @@ function PublicWorkspace() {
   );
 }
 
-function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent | null }) {
+function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arrival: SignInIntent | null; openInvesting?: (fromTrades: boolean) => void }) {
   const { showToast } = useToast();
   const currentTabStorageKey = `memecoin_journal_${user.uid}_current_tab`;
   const [currentTab, switchTab] = useState<string>(() => {
     if (arrival) return features[arrival.feature].tab;
     const allowed = new Set(["dashboard", "journal", "daily-journal", "wallets", "statistics", "research", "ai-coach", "guide", "support"]);
-    if (typeof window !== "undefined" && /^#trades(?:\?|$)/.test(window.location.hash)) return "journal";
+    if (typeof window !== "undefined" && tradesFragment.test(window.location.hash)) return "journal";
     const saved = typeof window === "undefined" ? null : localStorage.getItem(currentTabStorageKey);
     return saved && allowed.has(saved) ? saved : "dashboard";
   });
@@ -756,6 +799,7 @@ function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent
   return (
     <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
       <TopBanner
+        openInvesting={openInvesting ? () => openInvesting(currentTab === "journal") : undefined}
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
         onOpenNewTrade={() => setIsNewTradeModalOpen(true)}
@@ -806,7 +850,6 @@ function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent
           <TradeReviewQueue userId={user.uid} trades={activeTrades} open={setInspectingTrade}
             onSaved={(id, answer) => setTrades(current => current.map(t => t.id === id ? { ...t, wouldTakeAgain: answer } : t))} />
         )}
-        {currentTab === "investing" && canUseInvesting(user.email, user.emailVerified) && <InvestingView key={user.uid} />}
         {currentTab === "dashboard" && (
           <DashboardView
             key={user.uid}

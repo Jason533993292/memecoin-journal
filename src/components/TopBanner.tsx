@@ -31,9 +31,9 @@ import { LogIn, LogOut, MailCheck, Trash2, User as UserIcon } from "lucide-react
 import { useToast } from "./Toast";
 import InstallAppButton from "./InstallAppButton";
 import AccountSecurityHistoryModal from "./AccountSecurityHistoryModal";
-import { canUseInvesting } from "../lib/investing";
 
 interface TopBannerProps {
+  openInvesting?: () => void;
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   onOpenNewTrade: () => void;
@@ -49,6 +49,7 @@ interface TopBannerProps {
 }
 
 export default function TopBanner({
+  openInvesting,
   currentTab,
   setCurrentTab,
   onOpenNewTrade,
@@ -133,9 +134,7 @@ export default function TopBanner({
     { id: "support", label: "Support", title: "Support the Project", icon: HeartHandshake },
   ];
 
-  const activeTab = currentTab === "investing"
-    ? { id: "investing", label: "Crypto investing", title: "Crypto investing · Private preview", icon: Wallet }
-    : currentTab === "guide"
+  const activeTab = currentTab === "guide"
     ? { id: "guide", label: "Guide", title: "Help & Tutorial", icon: BookOpenCheck }
     : tabs.find((tab) => tab.id === currentTab) ?? tabs[0];
   const ActiveTabIcon = activeTab.icon;
@@ -146,8 +145,19 @@ export default function TopBanner({
         <div className="sidebar-brand flex h-16 items-center border-b border-white/8 px-5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2383e2] text-xs font-black tracking-tight text-black shadow-lg shadow-blue-950/30">MJ</div>
           <div className="sidebar-label min-w-0">
-            {canUseInvesting(user?.email, user?.emailVerified) ? <label className="block text-xs">Workspace<select aria-label="Journal workspace" value={currentTab === 'investing' ? 'investing' : 'dashboard'} onChange={e => setCurrentTab(e.target.value)} className="mt-1 w-full rounded-md border border-white/20 bg-[#17191e] p-1 text-xs text-white"><option value="dashboard">Memecoin trading</option><option value="investing">Crypto investing · Private</option></select></label> : <p className="truncate text-sm font-semibold tracking-tight">Memecoin Journal</p>}
-            <p className="text-[10px] text-neutral-500">Trading workspace</p>
+            {openInvesting ? (
+              <label className="block text-xs">Workspace
+                <select aria-label="Journal workspace" value="dashboard"
+                  onChange={event => { if (event.target.value === "investing") openInvesting(); }}
+                  className="mt-1 w-full rounded-md border border-white/20 bg-[#17191e] p-1 text-xs text-white">
+                  <option value="dashboard">Memecoin trading</option>
+                  <option value="investing">Crypto investing · Private</option>
+                </select>
+              </label>
+            ) : <>
+              <p className="truncate text-sm font-semibold tracking-tight">Memecoin Journal</p>
+              <p className="text-[10px] text-neutral-500">Trading workspace</p>
+            </>}
           </div>
         </div>
 
@@ -344,6 +354,9 @@ export default function TopBanner({
 
       <header className={`app-header fixed left-0 right-0 top-0 z-40 flex h-16 items-center justify-between border-b px-4 backdrop-blur-xl transition-[left] duration-200 md:px-6 ${sidebarCollapsed ? "md:left-[4.5rem]" : "md:left-60"}`}>
         <div className="flex min-w-0 items-center gap-3">
+          {openInvesting && <button type="button" onClick={openInvesting}
+            className={`shrink-0 rounded-lg border p-2 text-xs ${sidebarCollapsed ? "" : "md:hidden"}`}
+            aria-label="Open crypto investing">Crypto</button>}
           <ActiveTabIcon size={17} className="shrink-0 text-[#2383e2]" />
           <div className="min-w-0">
             <h1 className="app-header-title truncate text-sm font-semibold">{activeTab.title}</h1>
