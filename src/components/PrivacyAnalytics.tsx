@@ -41,9 +41,9 @@ function prepareGoogleTagManager() {
 type HostRef = (node: HTMLDivElement | null) => void;
 const ConsentHost = createContext<{ entry: HostRef; footer: HostRef } | null>(null);
 
-export function PrivacyChoicesSlot({ className, location = "entry" }: { className: string; location?: "entry" | "footer" }) {
+export function PrivacyChoicesSlot({ className, location = "entry", inline = false }: { className: string; location?: "entry" | "footer"; inline?: boolean }) {
   const hosts = useContext(ConsentHost);
-  return <div ref={hosts?.[location]} className={className} />;
+  return <div ref={hosts?.[location]} data-inline-choices={inline || undefined} className={className} />;
 }
 
 export default function PrivacyAnalytics({ children }: { children: ReactNode }) {
@@ -130,7 +130,8 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
   // would jump into the welcome dialog and steal focus after an early click.
   if (!configured || !ready || pathname !== "/" || (!host && !footer)) return null;
 
-  const target = host ?? (dismissed && !open ? footer : null);
+  const inline = footer?.dataset.inlineChoices === "true";
+  const target = host ?? ((dismissed || inline) && !open ? footer : null);
   const choices = (
     <>
       {legal !== null ? null : open ? (
@@ -175,7 +176,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
             </button>
           </div>
         </aside>
-      ) : dismissed ? (
+      ) : dismissed || inline ? (
         target && <button ref={shortcut} type="button" onClick={reopen} className="min-h-6 text-xs text-[var(--ui-muted)] underline underline-offset-2 hover:text-[var(--ui-text)]">
           Privacy choices
         </button>

@@ -1,3 +1,4 @@
+import { previewOwner } from "@/lib/investingAccess";
 import { NextResponse } from "next/server";
 import {
   FirebaseAdminConfigurationError,
@@ -22,7 +23,11 @@ export async function POST(request: Request) {
         role: "authenticated",
       });
     }
-    return NextResponse.json({ updated: true }, { headers: { "Cache-Control": "no-store" } });
+    const headers = new Headers({ "Cache-Control": "private, no-store" });
+    if (previewOwner(decoded, user)) {
+      headers.set("X-Investing-Preview", "enabled");
+    }
+    return NextResponse.json({ updated: true }, { headers });
   } catch (error) {
     const status = error instanceof FirebaseAdminConfigurationError ? 503 : 401;
     return NextResponse.json(

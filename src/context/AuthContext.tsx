@@ -20,6 +20,7 @@ import { readTransientGuestTrades } from "../lib/guestSession";
 
 interface AuthContextType {
   user: User | null;
+  investingEnabled: boolean;
   loading: boolean;
   backendSetupError: boolean;
   retryBackendSetup: () => void;
@@ -34,6 +35,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  investingEnabled: false,
   loading: true,
   backendSetupError: false,
   retryBackendSetup: () => {},
@@ -47,6 +49,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [previewOwner, setPreviewOwner] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [backendSetupError, setBackendSetupError] = useState(false);
@@ -71,6 +74,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     let authEvent = 0;
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       const event = ++authEvent;
+      setPreviewOwner(null);
       setLoading(true);
       if (!currentUser) {
         setUser(null);
@@ -99,6 +103,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (!response.ok) throw new Error("Supabase authentication setup failed.");
           await currentUser.getIdToken(true);
           if (!active || event !== authEvent) return;
+          if (response.headers.get("X-Investing-Preview") === "enabled" && currentUser.emailVerified) {
+            setPreviewOwner(currentUser.uid);
+          }
           setUser(currentUser);
           setBackendSetupError(false);
         } catch {
@@ -160,6 +167,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     <AuthContext.Provider
       value={{
         user,
+        investingEnabled: !!user && user.uid === previewOwner && user.emailVerified,
         loading,
         backendSetupError,
         retryBackendSetup,

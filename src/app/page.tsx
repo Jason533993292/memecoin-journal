@@ -10,8 +10,7 @@ import { db, type User } from "../lib/firebase";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
-import { canUseInvesting } from "../lib/investing";
-const InvestingView = dynamic(() => import("../components/InvestingView"));
+const InvestingView = dynamic(() => import("../components/InvestingView"), { loading: () => <SectionLoading /> });
 import CommunityLinks from "../components/CommunityLinks";
 import LoadingState from "../components/LoadingState";
 import { fetchWithTimeout } from "../lib/fetchWithTimeout";
@@ -120,6 +119,17 @@ function SignedInWorkspace({ user }: { user: User }) {
   // Resolve the guest import before opening the requested editor or tour.
   const [pendingGuestTrades, setPendingGuestTrades] = useState(readTransientGuestTrades);
   const [arrival] = useState(readSignInIntent);
+  const { investingEnabled } = useAuth();
+  const workspaceKey = `memecoin_journal_${user.uid}_workspace`;
+  const [investing, setInvesting] = useState(() => {
+    if (!investingEnabled || arrival || pendingGuestTrades.length || window.location.hash.startsWith("#trades")) return false;
+    try { return localStorage.getItem(workspaceKey) === "investing"; } catch { return false; }
+  });
+  const switchWorkspace = (next: boolean) => {
+    writeLocalStorageValue(workspaceKey, next ? "investing" : null);
+    setInvesting(next);
+    window.scrollTo({top: 0, behavior: "instant"});
+  };
   useEffect(() => { setSignInIntent(null); }, []);
 
   const importGuestTrades = async () => {
@@ -152,7 +162,10 @@ function SignedInWorkspace({ user }: { user: User }) {
   if (pendingGuestTrades.length > 0) {
     return <GuestImportModal count={pendingGuestTrades.length} onImport={importGuestTrades} onDiscard={discardGuestTrades} />;
   }
-  return <AuthenticatedApp user={user} arrival={arrival} />;
+  // Mount only one workspace. Memecoin shortcuts, account polling and the
+  // public tutorial should never run behind the private investing editor.
+  if (investingEnabled && investing) return <InvestingView key={user.uid} onLeave={() => switchWorkspace(false)} />;
+  return <AuthenticatedApp user={user} arrival={arrival} openInvesting={investingEnabled ? () => switchWorkspace(true) : undefined} />;
 }
 
 function PublicWorkspace() {
@@ -387,7 +400,7 @@ function PublicWorkspace() {
   );
 }
 
-function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent | null }) {
+function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arrival: SignInIntent | null; openInvesting?: () => void }) {
   const { showToast } = useToast();
   const currentTabStorageKey = `memecoin_journal_${user.uid}_current_tab`;
   const [currentTab, switchTab] = useState<string>(() => {
@@ -756,6 +769,7 @@ function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent
   return (
     <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
       <TopBanner
+        openInvesting={openInvesting}
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
         onOpenNewTrade={() => setIsNewTradeModalOpen(true)}
@@ -806,7 +820,6 @@ function AuthenticatedApp({ user, arrival }: { user: User; arrival: SignInIntent
           <TradeReviewQueue userId={user.uid} trades={activeTrades} open={setInspectingTrade}
             onSaved={(id, answer) => setTrades(current => current.map(t => t.id === id ? { ...t, wouldTakeAgain: answer } : t))} />
         )}
-        {currentTab === "investing" && canUseInvesting(user.email, user.emailVerified) && <InvestingView key={user.uid} />}
         {currentTab === "dashboard" && (
           <DashboardView
             key={user.uid}
