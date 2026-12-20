@@ -27,6 +27,13 @@ function admin() {
   return getSupabaseAdminClient();
 }
 
+// Only deliberate, user-actionable messages may cross an API boundary.
+export class WalletProblem extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
 function wait(milliseconds: number) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -41,7 +48,7 @@ async function rpc(body: unknown, isUsable: (payload: unknown) => boolean = usab
   const timeoutMs = options.timeoutMs ?? 8_000;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     for (const url of RPC_URLS) {
-      if (options.deadline && Date.now() >= options.deadline) throw new Error("The wallet scan reached its safe time limit.");
+      if (options.deadline && Date.now() >= options.deadline) throw new WalletProblem("The wallet provider took too long. Try Sync wallet again to continue from the last saved transaction.", 504);
       try {
         const response = await fetch(url, {
           method: "POST",
@@ -60,7 +67,7 @@ async function rpc(body: unknown, isUsable: (payload: unknown) => boolean = usab
     }
     if (attempt < attempts - 1) await wait(350 * (2 ** attempt));
   }
-  throw new Error("Solana data providers are temporarily unavailable. Wait a moment or configure a private RPC provider.");
+  throw new WalletProblem("Solana activity is temporarily unavailable. Wait a minute and try again. Your saved trades are unchanged.", 503);
 }
 
 async function indexedSignatureWindow(address: string, cursor: string | null): Promise<SignatureWindow | null> {
@@ -148,14 +155,26 @@ async function fetchTransactions(signatures: SignatureWindow["ordered"], owner: 
   return transactions;
 }
 
-async function assertLikelyWalletAddress(address: string) {
+async function assertLikelyWalletAddress(address: string, hasReceipts = false) {
   const payload = await rpc({ jsonrpc: "2.0", id: 2, method: "getAccountInfo", params: [address, { encoding: "jsonParsed" }] }) as { result?: { value?: { executable?: boolean; owner?: string } | null } };
   const account = payload.result?.value;
-  if (!account) return;
-  if (account.executable) throw new Error("This address belongs to an on-chain program, not a personal Solana wallet.");
+  if (account === undefined) throw new WalletProblem("The Solana provider did not return account details. Try again shortly.", 503);
+  if (account === null) {
+    if (hasReceipts) return;
+    // A drained wallet can have no current account but still have receipts.
+    const history = await rpc({
+      jsonrpc: "2.0", id: 3, method: "getSignaturesForAddress", params: [address, { limit: 1 }],
+    }) as { result?: SignatureRow[] };
+    if (!Array.isArray(history.result)) throw new WalletProblem("Wallet history is unavailable. Try again shortly.", 503);
+    if (!history.result.length) {
+      throw new WalletProblem("We couldn’t find this wallet or any activity on Solana. Check the public address. A new wallet may not appear until its first transaction.", 404);
+    }
+    return;
+  }
+  if (account.executable) throw new WalletProblem("This address belongs to an on-chain program, not a personal Solana wallet.");
   if (account.owner && account.owner !== SYSTEM_PROGRAM_ID) {
     const kind = TOKEN_PROGRAM_IDS.has(account.owner) ? "token mint or token account" : "program-owned account";
-    throw new Error(`This address is a ${kind}, not a personal Solana wallet. Link the public address shown in your wallet app instead.`);
+    throw new WalletProblem(`This address is a ${kind}, not a personal Solana wallet. Link the public address shown in your wallet app instead.`);
   }
 }
 
@@ -179,10 +198,10 @@ async function successfulSignatures(address: string, cursor: string | null, mode
     if (incrementalWithCursor && cursor) options.until = cursor;
     if (before) options.before = before;
     const payload = await rpc({ jsonrpc: "2.0", id: 1, method: "getSignaturesForAddress", params: [address, options] }) as { result?: SignatureRow[] };
-    if (!Array.isArray(payload.result)) throw new Error("Missing wallet history. The sync cursor was not advanced.");
+    if (!Array.isArray(payload.result)) throw new WalletProblem("Missing wallet history. The sync cursor was not advanced.", 502);
     const pageRows = payload.result;
     for (const row of pageRows) {
-      if (!row?.signature || seen.has(row.signature)) throw new Error("Incomplete wallet history. The sync cursor was not advanced.");
+      if (!row?.signature || seen.has(row.signature)) throw new WalletProblem("Incomplete wallet history. The sync cursor was not advanced.", 502);
       seen.add(row.signature);
       rows.push(row);
       if (!row.err) successfulSeen += 1;
@@ -196,7 +215,7 @@ async function successfulSignatures(address: string, cursor: string | null, mode
   }
 
   if (mode === "incremental" && pageLimitHit) {
-    throw new Error("More than 3,000 new wallet transactions are waiting. The sync stopped without advancing its cursor so older activity is not skipped. Use an indexed wallet-history provider before continuing.");
+    throw new WalletProblem("More than 3,000 new wallet transactions are waiting. The sync stopped without advancing its cursor so older activity is not skipped. Try Import by signature under Advanced to check a specific buy and sell.", 502);
   }
 
   return planSignatureWindow(rows, { oldestFirst: mode === "incremental" });
@@ -271,7 +290,9 @@ export async function listWalletLinks(userId: string) {
 export async function createWalletLink(userId: string, address: string, label: string) {
   const cleanAddress = address.trim();
   const cleanLabel = label.trim().slice(0, 80) || "Solana wallet";
-  if (!SOLANA_ADDRESS_PATTERN.test(cleanAddress)) throw new Error("Enter a valid Solana wallet address.");
+  if (!SOLANA_ADDRESS_PATTERN.test(cleanAddress) || bs58.decode(cleanAddress).length !== 32) {
+    throw new WalletProblem("That isn’t a valid Solana address. Copy the full public wallet address from your wallet app.");
+  }
   await assertLikelyWalletAddress(cleanAddress);
   const { data, error } = await admin().from("wallet_links").upsert({ user_id: userId, address: cleanAddress, label: cleanLabel, updated_at: new Date().toISOString() }, { onConflict: "user_id,address" }).select("id,address,label,last_synced_signature,last_synced_at,verified_at,created_at,updated_at").single();
   if (error) throw new Error(error.message);
@@ -303,19 +324,20 @@ export async function setWalletEventStatus(userId: string, ids: string[], status
     const update = admin().from("wallet_events").update({ status, updated_at: new Date().toISOString() })
       .eq("user_id", userId).in("id", uniqueIds.slice(offset, offset + 100));
     const { error } = await (status === "imported" ? update : update.neq("status", "imported"));
-    if (error) throw new Error("Review inbox could not be updated. Retry to finish.");
+    if (error) throw new WalletProblem("Review inbox could not be updated. Retry to finish.", 502);
   }
 }
 
 async function ownedLink(userId: string, linkId: string): Promise<WalletLinkRow> {
   const { data, error } = await admin().from("wallet_links").select("*").eq("user_id", userId).eq("id", linkId).single();
-  if (error || !data) throw new Error("Linked wallet was not found.");
+  if (error && error.code !== "PGRST116") throw error;
+  if (!data) throw new WalletProblem("The wallet is no longer linked. Refresh Wallets and link its public address again.", 404);
   return data as WalletLinkRow;
 }
 
 export async function syncWalletLink(userId: string, linkId: string, mode: "incremental" | "rescan" = "incremental", requested?: string[]) {
   const link = await ownedLink(userId, linkId);
-  await assertLikelyWalletAddress(link.address);
+  await assertLikelyWalletAddress(link.address, Boolean(requested?.length || link.last_synced_signature));
   const cursor = link.last_synced_signature;
   const window: SignatureWindow = requested
     ? { ordered: requested.map(signature => ({ signature })), windowEnd: null, failedTransactions: 0, hasMore: false }
@@ -328,8 +350,8 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
   // transaction is saved and the cursor stops there, so the next update retries the gap.
   const firstMissing = signatures.findIndex((_, index) => !byId.has(index + 10));
   const usableCount = firstMissing === -1 ? signatures.length : firstMissing;
-  if (requested && firstMissing !== -1) throw new Error("Each receipt must match a successful, dated transaction involving this wallet. No transactions were imported.");
-  if (firstMissing === 0) throw new Error("The provider did not return the transactions. Nothing was saved and the sync cursor was not advanced. Try again shortly.");
+  if (requested && firstMissing !== -1) throw new WalletProblem("Each receipt must match a successful, dated transaction involving this wallet. No transactions were imported.");
+  if (firstMissing === 0) throw new WalletProblem("The provider did not return the transactions. Nothing was saved and the sync cursor was not advanced. Try again shortly.", 502);
   const usable = signatures.slice(0, usableCount);
   const incomplete = usableCount < signatures.length;
   const events: ParsedEvent[] = [];
@@ -339,7 +361,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
 
   usable.forEach((signature: { signature: string; blockTime?: number }, signatureIndex: number) => {
     const receipt = byId.get(signatureIndex + 10);
-    if (!receipt) throw new Error("Missing receipt. The sync cursor was not advanced.");
+    if (!receipt) throw new WalletProblem("Missing receipt. The sync cursor was not advanced.", 502);
     const { before, after, solChange, feeSol, evidence, costs, tradedTokens, blockTime, slot, usedWrappedSol } = receipt;
     const { effectiveSolChange } = costs;
     let transactionHasSwap = false;
@@ -412,7 +434,7 @@ export async function syncWalletLink(userId: string, linkId: string, mode: "incr
     }
     const { data: updated, error: updateError } = await update.select("id").maybeSingle();
     if (updateError) throw new Error(updateError.message);
-    if (!updated) throw new Error("The linked wallet changed during sync. Refresh its activity to continue.");
+    if (!updated) throw new WalletProblem("The linked wallet changed during sync. Refresh its activity to continue.", 502);
   }
   return {
     checkedTransactions: usable.length,
@@ -445,21 +467,21 @@ export async function createVerificationChallenge(userId: string, linkId: string
 
 export async function confirmWalletOwnership(userId: string, linkId: string, signature: string) {
   const { data, error } = await admin().from("wallet_links").select("address,verification_nonce,verification_expires_at").eq("user_id", userId).eq("id", linkId).single();
-  if (error || !data?.verification_nonce || !data.verification_expires_at) throw new Error("Request a fresh verification challenge.");
-  if (Date.parse(data.verification_expires_at) < Date.now()) throw new Error("The verification challenge expired.");
+  if (error || !data?.verification_nonce || !data.verification_expires_at) throw new WalletProblem("Request a fresh verification challenge.");
+  if (Date.parse(data.verification_expires_at) < Date.now()) throw new WalletProblem("The verification challenge expired.");
   let verified = false;
   try {
     verified = nacl.sign.detached.verify(new TextEncoder().encode(data.verification_nonce), bs58.decode(signature), bs58.decode(data.address));
   } catch {
     verified = false;
   }
-  if (!verified) throw new Error("The wallet signature could not be verified.");
+  if (!verified) throw new WalletProblem("The wallet signature could not be verified.");
   const now = new Date().toISOString();
   const { data: consumed, error: updateError } = await admin().from("wallet_links")
     .update({ verified_at: now, verification_nonce: null, verification_expires_at: null, updated_at: now })
     .eq("user_id", userId).eq("id", linkId).eq("verification_nonce", data.verification_nonce)
     .gt("verification_expires_at", now).select("id").maybeSingle();
-  if (updateError || !consumed) throw new Error("Request a fresh verification challenge.");
+  if (updateError || !consumed) throw new WalletProblem("Request a fresh verification challenge.");
 }
 
 export async function ingestWebhookEvents(input: WebhookEvent[]) {

@@ -7,6 +7,7 @@ import type { ResearchItem } from "@/lib/types";
 import type { StoredTradeDraft } from "@/lib/tradeDraft";
 import TradeReviewQueue from "@/components/TradeReviewQueue";
 import { db, type User } from "../lib/firebase";
+import { useWalletAutomation } from "@/components/useWalletAutomation";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
@@ -639,6 +640,11 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
       .catch((error) => console.error("Supabase trade refresh failed", error));
   }, [user.uid]);
 
+  const walletAutomation = useWalletAutomation({
+    user, trades, solPrice, refresh: fetchTrades,
+    enabled: usesSupabaseJournal() && !loading && !permissionError && !isExampleMode && !isWelcomeTourOpen,
+  });
+
   useEffect(() => {
     if (!usesSupabaseJournal() || !("BroadcastChannel" in window)) return;
     const channel = new BroadcastChannel(TRADE_SYNC_CHANNEL);
@@ -897,7 +903,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
           />
         )}
 
-        {currentTab === "wallets" && <WalletsView key={user.uid} initialAction={walletAction} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
+        {currentTab === "wallets" && <WalletsView key={user.uid} automation={walletAutomation} initialAction={walletAction} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
           try {
             const refreshed = await listSupabaseTrades(user.uid);
             setTrades(refreshed);

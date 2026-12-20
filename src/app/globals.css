@@ -1157,8 +1157,37 @@ html[data-theme-preview] .app-toast-success {
   border-color: #34d399 !important;
 }
 
-html[data-theme-preview] .app-toast-error {
-  border-color: #fb7185 !important;
+.journal-notifications {
+  position: fixed;
+  z-index: 11000;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(390px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.journal-notifications .app-toast {
+  max-height: min(29dvh, 17rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.journal-notifications .app-toast-error {
+  background: #fff1f2;
+  border-color: #e11d48;
+  border-inline-start-width: 4px;
+  color: #861831;
+}
+html[data-theme-preview] .journal-notifications .app-toast-error {
+  background: color-mix(in srgb, #94162d 36%, var(--ui-surface)) !important;
+  border-color: #ff8296 !important;
+  color: #fff2f4 !important;
+}
+html .journal-notifications .app-toast-error :is(div, button, svg) {
+  color: inherit !important;
+}
+@media (max-width: 600px) {
+  .journal-notifications .app-toast { max-height: 26dvh; }
 }
 
 html[data-theme-preview] .app-toast-info {

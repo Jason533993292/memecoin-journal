@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { consumeUserRateLimits, readBoundedJson, verifyFirebaseUser } from "@/lib/firebase-admin";
-import { createWalletLink, deleteWalletLink, listWalletEvents, listWalletLinks } from "@/lib/walletSyncServer";
+import { WalletProblem, createWalletLink, deleteWalletLink, listWalletEvents, listWalletLinks } from "@/lib/walletSyncServer";
 
 export const maxDuration = 20;
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const [links, events] = await Promise.all([pendingLinks, listWalletEvents(user.uid, pendingLinks)]);
     return NextResponse.json({ links, ...events }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return NextResponse.json({ error: "Linked wallets could not be loaded." }, { status: 503 });
+    return NextResponse.json({ error: "The journal could not load linked wallets. Wait a moment, then choose Reload wallets." }, { status: 503 });
   }
 }
 
@@ -32,7 +32,8 @@ export async function POST(request: Request) {
     const link = await createWalletLink(user.uid, typeof data.address === "string" ? data.address : "", typeof data.label === "string" ? data.label : "");
     return NextResponse.json({ link }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Wallet could not be linked." }, { status: 400 });
+    if (error instanceof WalletProblem) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "We couldn’t save this link. Check your connection and try again." }, { status: 503 });
   }
 }
 
@@ -46,6 +47,6 @@ export async function DELETE(request: Request) {
     await deleteWalletLink(user.uid, id);
     return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json({ error: "Wallet could not be unlinked." }, { status: 503 });
+    return NextResponse.json({ error: "We couldn’t confirm the unlink. Reload Wallets and check whether the address is still listed." }, { status: 503 });
   }
 }

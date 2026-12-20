@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readBoundedJson, verifyFirebaseUser } from "@/lib/firebase-admin";
-import { confirmWalletOwnership, createVerificationChallenge } from "@/lib/walletSyncServer";
+import { confirmWalletOwnership, createVerificationChallenge, WalletProblem } from "@/lib/walletSyncServer";
 
 export async function POST(request: Request) {
   let user;
@@ -19,6 +19,6 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ error: "Invalid verification action." }, { status: 400 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Wallet ownership could not be verified." }, { status: 400 });
+    return NextResponse.json({ error: error instanceof WalletProblem ? error.message : "Reconnect the same wallet and request a new verification message." }, { status: 400 });
   }
 }

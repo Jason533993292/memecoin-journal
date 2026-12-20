@@ -19,7 +19,13 @@ export async function POST(request: Request) {
   const { data: id, error } = await getSupabaseAdminClient().rpc("save_wallet_position", {
     p_owner: user.uid, p_ids: ids, p_row: data.row,
   });
-  if (error) return NextResponse.json({ error: "Refresh wallet activity and review the position again." }, { status: 409 });
+  if (error || typeof id !== "string" || !id) {
+    const conflict = error?.code === "23505" || error?.code === "P0001";
+    return NextResponse.json({ error: conflict
+      ? "These receipts changed or were already saved. Refresh Wallets and check Trades."
+      : "We couldn’t confirm the save. Check Trades before retrying. Your wallet receipts are still available." },
+      { status: conflict ? 409 : 503 });
+  }
   return NextResponse.json({ id });
 }
 
@@ -41,7 +47,7 @@ export async function PATCH(request: Request) {
   try {
     await setWalletEventStatus(user.uid, ids, status);
     return NextResponse.json({ ok: true });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Review inbox could not be updated." }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "The inbox could not be updated. Reload Wallets and try again." }, { status: 503 });
   }
 }

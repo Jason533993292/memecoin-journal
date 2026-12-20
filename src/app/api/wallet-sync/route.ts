@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { consumeUserRateLimits, readBoundedJson, verifyFirebaseUser } from "@/lib/firebase-admin";
-import { listWalletEvents, syncWalletLink } from "@/lib/walletSyncServer";
+import { WalletProblem, listWalletEvents, syncWalletLink } from "@/lib/walletSyncServer";
 
 import { getSupabaseAdminClient } from "@/lib/supabase-admin";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(linkId)) return NextResponse.json({ error: "Invalid linked wallet." }, { status: 400 });
   try {
     const allowed = await consumeUserRateLimits(user.uid, "wallet-sync", [{ key: "minute", limit: 5, durationMs: 60_000 }, { key: "day", limit: 100, durationMs: 86_400_000 }]);
-    if (!allowed) return NextResponse.json({ error: "Too many sync requests. Wait a minute and try again." }, { status: 429 });
+    if (!allowed) return NextResponse.json({ error: "The wallet sync limit was reached. Wait a minute before retrying. If you have reached 100 syncs today, try again tomorrow." }, { status: 429 });
     const client = getSupabaseAdminClient();
     const lease = crypto.randomUUID();
     const { data: claimed, error } = await client.from("wallet_links")
@@ -34,7 +34,12 @@ export async function POST(request: Request) {
       .eq("id", linkId).eq("user_id", user.uid).or(`sync_lease_until.is.null,sync_lease_until.lt.${new Date().toISOString()}`)
       .select("id").maybeSingle();
     if (error) throw new Error("Could not start wallet sync.");
-    if (!claimed) return NextResponse.json({ error: "This wallet is already syncing or has been unlinked." }, { status: 409 });
+    if (!claimed) {
+      const current = await client.from("wallet_links").select("id").eq("id", linkId).eq("user_id", user.uid).maybeSingle();
+      if (current.error) throw current.error;
+      if (!current.data) return NextResponse.json({ error: "We couldn’t find this linked wallet. Refresh Wallets, then link it again if needed." }, { status: 404 });
+      return NextResponse.json({ error: "This wallet is already syncing. Wait for the current sync to finish before retrying." }, { status: 409 });
+    }
     try {
       let result;
       try {
@@ -50,6 +55,7 @@ export async function POST(request: Request) {
       await client.from("wallet_links").update({ sync_lease: null, sync_lease_until: null }).eq("id",linkId).eq("user_id",user.uid).eq("sync_lease",lease);
     }
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Wallet sync failed." }, { status: 502 });
+    if (error instanceof WalletProblem) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "We couldn’t finish loading wallet activity. Reload Wallets and retry Sync wallet. Previously saved trades will not be added again." }, { status: 502 });
   }
 }

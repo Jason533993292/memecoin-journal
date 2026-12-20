@@ -15,7 +15,7 @@ test("wallet sync schema is owner-scoped and duplicate-safe", async () => {
   assert.match(migration, /Only memecoin-journal Firebase tokens use wallet events/);
 });
 
-test("wallet sync uses a saved cursor and requires context before journal import", async () => {
+test("wallet sync retains its cursor and requires context for manual journal import", async () => {
   const server = await readFile(new URL("src/lib/walletSyncServer.ts", root), "utf8");
   const panel = await readFile(new URL("src/components/WalletSyncPanel.tsx", root), "utf8");
   assert.match(server, /options\.until = cursor/);
@@ -50,7 +50,9 @@ test("wallet sync uses a saved cursor and requires context before journal import
   assert.match(server, /tokenSnapshots/);
   assert.match(server, /marketCapSnapshotAt/);
   assert.match(panel, /Reason and setup are required/);
-  assert.match(panel, /walletEventIds: reviewing\.eventIds/);
+  const builder = await readFile(new URL("src/lib/walletJournal.ts", root), "utf8");
+  assert.match(builder, /walletEventIds: reviewing\.eventIds/);
+  assert.match(panel, /saveWalletTrade\(\s*user,\s*reviewing,\s*solPrice,\s*\{/);
   assert.match(panel, /Verify ownership/);
   assert.match(panel, /Sync wallet/);
   assert.match(panel, /Repair history/);
@@ -63,7 +65,7 @@ test("wallet sync uses a saved cursor and requires context before journal import
   assert.doesNotMatch(panel, /border border-emerald-200/);
   assert.match(panel, /data-tour="wallet-sync"/);
   assert.match(panel, /Linked wallet activity <BetaBadge/);
-  assert.match(panel, /Positions with missing entry history cannot be saved/);
+  assert.match(panel, /Positions with missing entry history\s+cannot be saved/);
   assert.match(panel, /unsupported/);
 });
 

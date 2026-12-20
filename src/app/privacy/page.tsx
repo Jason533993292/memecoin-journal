@@ -85,7 +85,7 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
             <ul className="list-disc space-y-1 pl-5 marker:text-[#0b63b6]">
               <li>To create and secure your account, display your journal, and calculate analytics you request.</li>
               <li>To store and synchronize saved trade records, rules, and goals.</li>
-              <li>To provide optional token, price, public wallet-balance lookups, incremental wallet synchronization, duplicate detection, and a private review inbox.</li>
+              <li>To look up tokens, prices and public balances, sync linked wallets, detect duplicates and provide your private review inbox. If you enable auto-log for a wallet, this browser saves that preference for your account and can add eligible completed trades to your journal while the app is visible. Turn it off in Wallets at any time.</li>
               <li>To provide an optional AI review only after you choose a provider and make a request.</li>
               <li>To review bug reports and suggestions, and to reply when you ask us to contact you.</li>
               <li>To prevent abuse, troubleshoot reliability, and comply with applicable law.</li>
