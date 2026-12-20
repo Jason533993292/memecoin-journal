@@ -16,7 +16,7 @@ import { money, price, signed, status, tone, units, type Open } from "./workspac
 export function FillRow({ item, swing, open }: { item: InvestmentTransaction; swing?: Swing; open: Open }) {
   const net = fillAmount(item);
   return (
-    <article className="cj-fill">
+    <article className="cj-fill" data-cj-guide={item.side === "sell" ? "sale" : undefined}>
       <div>
         <h3 className="cj-inline">
           <span className="cj-badge">{item.side === "buy" ? "Buy" : "Sell"}</span>
@@ -168,19 +168,31 @@ export function Swings({ book, ledger, open, focusId }: ViewProps & { focusId?: 
                   </>
                 )}
                 {!closed && (
-                  <button className="cj-action" onClick={() => open({ kind: "fill", swing, side: "buy" })}>
+                  <button
+                    className="cj-action"
+                    data-cj-guide="entry"
+                    onClick={() => open({ kind: "fill", swing, side: "buy" })}
+                  >
                     <Plus />
                     {p ? "Add buy" : "Log entry"}
                   </button>
                 )}
                 {p && !closed && (
-                  <button className="cj-primary" onClick={() => open({ kind: "fill", swing, side: "sell" })}>
+                  <button
+                    className="cj-primary"
+                    data-cj-guide="exit"
+                    onClick={() => open({ kind: "fill", swing, side: "sell" })}
+                  >
                     Log exit
                     <ArrowRight />
                   </button>
                 )}
                 {closed && (
-                  <button className="cj-action" onClick={() => open({ kind: "review", swing })}>
+                  <button
+                    className="cj-action"
+                    data-cj-guide="review"
+                    onClick={() => open({ kind: "review", swing })}
+                  >
                     <BookOpenCheck />
                     {swing.review ? "Edit review" : "Review swing"}
                   </button>
@@ -216,7 +228,7 @@ export function Swings({ book, ledger, open, focusId }: ViewProps & { focusId?: 
               </small>
             )}
             {!closed && (
-              <div className="cj-row cj-price-levels">
+              <div className="cj-row cj-price-levels" data-cj-guide="levels">
                 <div className="cj-inline">
                   <span>
                     Stop <b>{price(swing.stop)}</b>
@@ -301,7 +313,7 @@ export function Strategies({ book, ledger, open }: ViewProps) {
               <h2>{item.name}</h2>
               <span className="cj-badge">{item.timeframe}</span>
             </div>
-            <ul className="cj-rules">
+            <ul className="cj-rules" data-cj-guide="rules">
               {item.rules.map((rule, i) => (
                 <li className="cj-inline" key={i}>
                   <Check size={16} />

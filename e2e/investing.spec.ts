@@ -1,5 +1,5 @@
 import { cryptoBook } from "./fixtures/cryptoBook";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
   button,
@@ -131,7 +131,8 @@ for (const theme of ["modern-platform", "premium-journal", "default", "graphite"
       await overflow();
     }
     await click(page, "Tutorial");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await checkSpotlight(page.getByRole("dialog"), "basis");
+    await axe(".cj-guide");
     await click(page, "Close panel");
   });
 }
@@ -345,6 +346,138 @@ test("an investment thesis becomes a separate plan with explicit sizing and edit
   await expect(page.getByText("What would change your mind?")).toBeVisible();
 });
 
+const guideTargets = [
+  "basis",
+  "rules",
+  "plan",
+  "levels",
+  "entry",
+  "exit",
+  "sale",
+  "review",
+  "results",
+  "reminder",
+  "thesis",
+  "spot",
+  "price",
+  "queue",
+  "export",
+];
+
+async function checkSpotlight(panel: Locator, id: string) {
+  await expect
+    .poll(
+      () =>
+        panel.evaluate((dialog, target) => {
+          const area = (selector: string) => dialog.querySelector(selector)?.getBoundingClientRect();
+          const card = area(".cj-guide-panel");
+          const ring = area(".cj-highlight");
+          const item = area('[data-cj-guide="' + target + '"]');
+          const body = dialog.querySelector(".cj-guide-body");
+          if (!ring || !card || !item || !item.width || !body) return "missing";
+          if (body.clientHeight < 70) return "no room for instructions";
+          for (const part of dialog.querySelectorAll(
+            ".cj-guide-panel, .cj-guide-panel header, .cj-guide-panel footer, .cj-guide-panel button",
+          )) {
+            if (part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 1)
+              return "clipped controls";
+          }
+          for (const rect of [ring, card]) {
+            if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1)
+              return "outside viewport";
+          }
+          if (
+            card.left < ring.right &&
+            card.right > ring.left &&
+            card.top < ring.bottom &&
+            card.bottom > ring.top
+          )
+            return "panel covers highlight";
+          if (
+            ring.left > item.left ||
+            ring.top > item.top ||
+            ring.right < item.right ||
+            ring.bottom < item.bottom
+          )
+            return "off target";
+          if (Math.abs(ring.width - item.width - 12) > 2 || Math.abs(ring.height - item.height - 12) > 2)
+            return "incorrect size";
+          if (Math.abs(item.top - ring.top - 6) > 1 || Math.abs(item.left - ring.left - 6) > 1)
+            return "uneven padding";
+          return "aligned";
+        }, id),
+      { message: "Highlight " + id },
+    )
+    .toBe("aligned");
+}
+
+test("opening the theme menu keeps the header stable and every option reachable on a short screen", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 520, height: 320 });
+  await enter(page, baseURL);
+  const header = page.locator(".cj-header");
+  const height = () => header.evaluate((node) => node.getBoundingClientRect().height);
+  const initial = await height();
+  await header.locator(".theme-preview-control summary").click();
+  expect(await height()).toBe(initial);
+  const menu = header.locator(".theme-preview-options");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.locator('[data-theme-option="default"]').click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme-preview");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("moving tutorial follows rapid direction changes and preserves the previous view", async ({
+  page,
+  baseURL,
+}) => {
+  const store = await enter(page, baseURL, memory(cryptoBook()));
+  const initial = JSON.stringify(store.book);
+  await click(page, "Transactions");
+  const search = page.getByLabel("Search transactions");
+  await search.fill("BTC");
+  await click(page, "Tutorial");
+  const dialog = page.getByRole("dialog", { name: "Crypto tutorial" });
+  await expect(dialog.locator(".cj-guide-surface")).toHaveAttribute("inert", "");
+  await expect(dialog.locator(".cj-highlight")).not.toHaveCSS("transition-duration", "0s");
+  await expect(dialog.locator(".cj-view")).toHaveCSS("animation-name", "none");
+  await checkSpotlight(dialog, "basis");
+  await dialog.locator(".cj-highlight").click();
+  await expect(dialog).toContainText("2 of 15");
+  for (const key of ["l", "ArrowRight", "l", "l", "l", "k", "ArrowLeft", "n"]) await page.keyboard.press(key);
+  await checkSpotlight(dialog, "entry");
+  await page.setViewportSize({ width: 568, height: 320 });
+  await checkSpotlight(dialog, "entry");
+  await page.keyboard.press("l");
+  await page.keyboard.press("l");
+  await click(page, "$8");
+  await checkSpotlight(dialog, "sale");
+  await page.keyboard.press("ArrowRight");
+  await checkSpotlight(dialog, "review");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await checkSpotlight(dialog, "sale");
+  await expect(button(page, "$8")).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await checkSpotlight(dialog, "sale");
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(search).toHaveValue("BTC");
+  await expect(button(page, "Tutorial")).toBeFocused();
+  await click(page, "Tutorial");
+  await checkSpotlight(dialog, "basis");
+  await click(page, "Skip tutorial");
+  await expect(dialog).toHaveCount(0);
+  await expect(search).toHaveValue("BTC");
+  expect(JSON.stringify(store.book)).toBe(initial);
+  expect(store.writes).toBe(0);
+});
+
 test("tutorial, keyboard, privacy choices and terms are in-app and never write records", async ({
   page,
   baseURL,
@@ -354,21 +487,29 @@ test("tutorial, keyboard, privacy choices and terms are in-app and never write r
   await page.keyboard.press("?");
   const panel = page.getByRole("dialog");
   await expect(panel).toHaveAccessibleName("Crypto tutorial");
-  for (let i = 1; i <= 9; i++) {
-    await expect(panel).toContainText(i + " of 9");
-    if (i === 5) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(panel.locator(".cj-highlight")).toHaveCSS("transition-duration", "0s");
+  for (const [index, target] of guideTargets.entries()) {
+    await expect(panel.locator(".cj-guide-count")).toContainText(`${index + 1} of 15`);
+    if (target === "sale") {
+      await expect(panel.locator('[data-cj-guide="sale"]')).toContainText("$109.00 proceeds");
       await click(page, "$9");
       await expect(panel).toContainText("Account for both fees");
       await click(page, "$8");
       await expect(panel).toContainText("Correct.");
     }
-    if (i === 7) {
+    if (target === "results") {
+      await expect(panel.locator('[data-cj-guide="results"]')).toContainText("+$21.00");
+      await expect(panel.locator('[data-cj-guide="results"]')).toContainText("2.10R");
       await click(page, "Back");
-      await expect(panel).toContainText("6 of 9");
+      await checkSpotlight(panel, "review");
       await click(page, "Continue");
     }
-    await click(page, i === 9 ? "Finish" : "Continue");
+    await checkSpotlight(panel, target);
+    await click(page, target === "export" ? "Finish" : "Continue");
   }
+  await expect(page.getByRole("heading", { name: "Portfolio overview" })).toBeVisible();
+  await expect(page.getByText("NOVA", { exact: true })).toHaveCount(0);
   await expect(panel).toHaveCount(0);
   await click(page, "Tutorial");
   await click(page, "Continue");

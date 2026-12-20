@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Download, X } from "lucide-react";
 import { investingLimit, type InvestingBook } from "@/lib/investing";
 import { EditorFields } from "./Editors";
-import { Guide, Policy } from "./Guide";
+import { Policy } from "./Guide";
 import { download, readBackup, updateBook, type Editor, type Page } from "./workspace";
 import type { useBook } from "./useBook";
 
-function heading(editor: Editor) {
+type RecordEditor = Exclude<Editor, { kind: "tour" }>;
+
+function heading(editor: RecordEditor) {
   const edit = "item" in editor && editor.item ? "Edit" : "New";
   switch (editor.kind) {
     case "fill":
@@ -37,8 +39,6 @@ function heading(editor: Editor) {
       return "Delete record?";
     case "removeReview":
       return "Remove review?";
-    case "tour":
-      return "Crypto tutorial";
     case "privacy":
       return "Investing privacy policy";
     case "terms":
@@ -144,7 +144,7 @@ export default function RecordDialog({
   full,
 }: {
   state: BookState;
-  editor: Editor;
+  editor: RecordEditor;
   close: () => void;
   finish: (page?: Page, id?: string) => void;
   full: (kind: "privacy" | "terms") => void;
@@ -211,11 +211,7 @@ export default function RecordDialog({
         : "Save";
   return (
     <Dialog wide={editor.kind === "swing"} title={title} busy={busy || reading} dismiss={dismiss}>
-      {editor.kind === "tour" ? (
-        <div className="cj-body">
-          <Guide finish={finish} />
-        </div>
-      ) : editor.kind === "privacy" || editor.kind === "terms" ? (
+      {editor.kind === "privacy" || editor.kind === "terms" ? (
         <div className="cj-body">
           <Policy privacy={editor.kind === "privacy"} full={() => full(editor.kind)} />
         </div>
