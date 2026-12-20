@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { authenticatedFetch, saveWalletTrade, WalletRequestError } from "@/lib/walletClient";
+import { errorFeedback } from "@/lib/errorFeedback";
 import { manualReviewReason } from "@/lib/walletJournal";
 import type { WalletAutomation } from "./useWalletAutomation";
 import { formatSol } from "@/lib/utils";
@@ -64,7 +65,7 @@ export default function WalletSyncPanel({
   onRequestSignIn?: () => void;
 }) {
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const { showToast, toasts, removeToast } = useToast();
   const [links, setLinks] = useState<WalletLink[]>([]);
   const [limitedHistory, setLimitedHistory] = useState(false);
   const [inboxFilter, setInboxFilter] = useState("All");
@@ -90,7 +91,13 @@ export default function WalletSyncPanel({
     if (lastDismissed) undoButton.current?.focus({ preventScroll: true });
   }, [lastDismissed]);
   const [saving, setSaving] = useState(false);
+  const [attemptedReview, setAttemptedReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const reviewDialog = useRef<HTMLDivElement>(null);
+  const saveError = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (reviewError) saveError.current?.focus();
+  }, [reviewError]);
   useEffect(() => {
     if (!reviewing) return;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -112,8 +119,11 @@ export default function WalletSyncPanel({
     try {
       const payload = await authenticatedFetch(user, "/api/wallet-links");
       if (id !== requestId.current) return;
+      if (!Array.isArray(payload.links) || !Array.isArray(payload.events)) {
+        throw new Error("The inbox response was incomplete. Reload wallets before reviewing trades.");
+      }
       setLoadError(false);
-      setLinks(Array.isArray(payload.links) ? payload.links : []);
+      setLinks(payload.links);
       setLimitedHistory(payload.limitedHistory === true);
       setEvents(Array.isArray(payload.events) ? payload.events : []);
     } catch (error) {
@@ -453,12 +463,10 @@ export default function WalletSyncPanel({
       );
       return;
     }
+    setReviewError("");
+    setAttemptedReview(true);
     if (!reason.trim() || !setup.trim()) {
-      showToast(
-        "Add your trade context",
-        "error",
-        "Reason and setup are required before creating the journal draft.",
-      );
+      reviewDialog.current?.querySelector<HTMLElement>(!reason.trim() ? "textarea" : "[name=setup]")?.focus();
       return;
     }
     setSaving(true);
@@ -476,11 +484,11 @@ export default function WalletSyncPanel({
       setReviewing(null);
       showToast("Trade added to your journal", "success");
     } catch (error) {
-      showToast(
+      const feedback = errorFeedback(
         "Review could not finish",
-        "error",
-        "Your entries are still here. You can retry safely. " + (error instanceof Error ? error.message : ""),
+        error instanceof Error ? error.message : undefined,
       );
+      setReviewError(feedback.description || "We couldn’t confirm the save. Check Trades before retrying.");
     } finally {
       setSaving(false);
     }
@@ -563,7 +571,15 @@ export default function WalletSyncPanel({
         {loadError && (
           <p className="mt-3 flex flex-wrap items-center gap-2 text-xs">
             We couldn’t refresh your wallets. The list may be out of date.
-            <button type="button" className="font-semibold underline" onClick={() => void load()}>
+            <button
+              type="button"
+              disabled={loading}
+              className="font-semibold underline"
+              onClick={() => {
+                setLoading(true);
+                void load();
+              }}
+            >
               Reload wallets
             </button>
           </p>
@@ -717,7 +733,7 @@ export default function WalletSyncPanel({
                     Pause history import
                   </button>
                 )}
-                <div className="wallet-automation w-full space-y-2 border-t border-[#e9e9e7] pt-3">
+                <div className="wallet-automation w-full">
                   <label className="flex items-center gap-2 text-xs font-semibold">
                     <input
                       type="checkbox"
@@ -738,22 +754,31 @@ export default function WalletSyncPanel({
                     Auto-log closed trades
                   </label>
                   <p id={`auto-details-${link.id}`} className="text-xs leading-relaxed text-[#787774]">
-                    Save existing and new completed trades with confirmed amounts. Checks every 2 minutes
-                    while this journal is visible on this browser, subject to sync limits. Add your reasons
-                    later in Trades. USD uses the SOL price at import.
+                    Save past and new closed trades with confirmed amounts. Open trades and uncertain receipts
+                    stay in review. Checks every 2 minutes while the journal is visible on this browser, up to
+                    100 syncs a day across wallets. Add your reasons later in Trades. USD uses the SOL price
+                    at import.
+                    {automation && !automation.enabled && !automation.selected.includes(link.id) && (
+                      <strong className="block mt-1">
+                        Return to your own data and finish syncing before enabling auto-log.
+                      </strong>
+                    )}
                   </p>
                   {automation?.selected.includes(link.id) ? (
                     <p className="text-xs" role="status">
                       {!automation.enabled
-                        ? "Paused during demo or tutorial."
-                        : automation.busy === link.id
-                          ? "Checking activity…"
-                          : automation.reports[link.id] || "Auto-log is on."}
+                        ? "Auto-log is paused. Return to your own data and make sure journal sync is working."
+                        : !automation.priced
+                          ? "Waiting for a SOL price. No trades will be saved until the price returns."
+                          : automation.busy === link.id
+                            ? "Checking activity…"
+                            : automation.reports[link.id] || "Auto-log is on."}
                     </p>
                   ) : (
                     <label className="flex items-center gap-2 text-xs">
                       <input
                         type="checkbox"
+                        aria-label={`Auto-sync for review only while viewing Wallets for ${link.label}`}
                         checked={autoLinkId === link.id}
                         onChange={(e) => setAutoLinkId(e.target.checked ? link.id : "")}
                       />
@@ -776,50 +801,61 @@ export default function WalletSyncPanel({
               </p>
             </div>
             <span className="rounded-full bg-[#f1f1ef] px-2 py-1 text-[10px] font-semibold text-[#5a5957]">
-              {candidates.length + unsupported.length} pending
+              {loadError || loading ? "—" : candidates.length + unsupported.length + " pending"}
             </span>
           </div>
-          <div className="my-3 flex flex-wrap gap-2">
-            {["All", "Ready to save", "Still open", "Needs investigation"].map((label) => (
-              <button
-                key={label}
-                aria-pressed={inboxFilter === label}
-                className="rounded-lg border px-3 py-2 text-xs aria-pressed:font-bold aria-pressed:underline"
-                onClick={() => setInboxFilter(label)}
-              >
-                {label} ·{" "}
-                {candidates.filter((item) => label === "All" || groupOf(item) === label).length +
-                  (label === "All" || label === "Needs investigation" ? unsupported.length : 0)}
-              </button>
-            ))}
-          </div>
-          {(inboxFilter === "All" || inboxFilter === "Needs investigation") && unsupported.length > 0 && (
-            <details className="mb-3 text-xs">
-              <summary className="cursor-pointer">Unsupported receipts · {unsupported.length}</summary>
-              <div className="max-h-48 overflow-auto">
-                {unsupported.map((event) => (
-                  <p key={event.id} className="py-2">
-                    {event.raw?.reason || "Could not identify a supported SOL trade."}{" "}
-                    <a
-                      className="underline"
-                      href={"https://explorer.solana.com/tx/" + encodeURIComponent(event.signature)}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Receipt {event.signature.slice(0, 8)}
-                    </a>
-                  </p>
-                ))}
-              </div>
-            </details>
+          {!loadError && !loading && (
+            <div className="my-3 flex flex-wrap gap-2">
+              {["All", "Ready to save", "Still open", "Needs investigation"].map((label) => (
+                <button
+                  key={label}
+                  aria-pressed={inboxFilter === label}
+                  className="rounded-lg border px-3 py-2 text-xs aria-pressed:font-bold aria-pressed:underline"
+                  onClick={() => setInboxFilter(label)}
+                >
+                  {label} ·{" "}
+                  {candidates.filter((item) => label === "All" || groupOf(item) === label).length +
+                    (label === "All" || label === "Needs investigation" ? unsupported.length : 0)}
+                </button>
+              ))}
+            </div>
           )}
-          {limitedHistory && (
+          {!loadError &&
+            !loading &&
+            (inboxFilter === "All" || inboxFilter === "Needs investigation") &&
+            unsupported.length > 0 && (
+              <details className="mb-3 text-xs">
+                <summary className="cursor-pointer">Unsupported receipts · {unsupported.length}</summary>
+                <div className="max-h-48 overflow-auto">
+                  {unsupported.map((event) => (
+                    <p key={event.id} className="py-2">
+                      {event.raw?.reason || "Could not identify a supported SOL trade."}{" "}
+                      <a
+                        className="underline"
+                        href={"https://explorer.solana.com/tx/" + encodeURIComponent(event.signature)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Receipt {event.signature.slice(0, 8)}
+                      </a>
+                    </p>
+                  ))}
+                </div>
+              </details>
+            )}
+          {!loadError && !loading && limitedHistory && (
             <p className="mt-2 text-xs">
               Showing up to 500 pending or dismissed events per wallet. Positions with missing entry history
               cannot be saved.
             </p>
           )}
-          {candidates.length === 0 ? (
+          {loadError || loading ? (
+            <p className="mt-3 text-xs">
+              {loading
+                ? "Checking your linked wallets…"
+                : "Inbox unavailable. Reload wallets before reviewing trades."}
+            </p>
+          ) : candidates.length === 0 ? (
             <p className="mt-3 rounded-lg bg-[#fbfbfa] p-4 text-center text-[11px] text-[#787774]">
               Supported SOL buys and sells appear here after sync. Token-to-token swaps without a SOL trade
               amount cannot be imported.
@@ -923,9 +959,12 @@ export default function WalletSyncPanel({
                         <summary className="cursor-pointer">
                           Transaction receipts ({candidate.signatures.length})
                         </summary>
-                        {candidate.unknownOutgoing.map((item,index)=>
-                          <p key={index} className="break-all">Unclassified payment · {formatSol(item.lamports / 1e9, 9)} SOL to {item.destination}</p>
-                        )}
+                        {candidate.unknownOutgoing.map((item, index) => (
+                          <p key={index} className="break-all">
+                            Unclassified payment · {formatSol(item.lamports / 1e9, 9)} SOL to{" "}
+                            {item.destination}
+                          </p>
+                        ))}
                         {candidate.status !== "closed" && (
                           <p>
                             {candidate.status === "exit_only"
@@ -958,6 +997,12 @@ export default function WalletSyncPanel({
                       <button
                         type="button"
                         onClick={() => {
+                          // Clear passive notices before they cover a narrow dialog. Keep errors and undo actions.
+                          for (const toast of toasts) {
+                            if (toast.type !== "error" && !toast.onAction) removeToast(toast.id);
+                          }
+                          setAttemptedReview(false);
+                          setReviewError("");
                           setReason("");
                           setSetup("");
                           setConfidence("50");
@@ -1059,14 +1104,14 @@ export default function WalletSyncPanel({
             aria-modal="true"
             aria-labelledby="wallet-review-title"
           >
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="max-h-[90dvh] w-full min-w-0 max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-2xl [overflow-wrap:anywhere] sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 id="wallet-review-title" className="text-base font-semibold text-[#37352f]">
                     Add your trade context
                   </h3>
-                  <p className="mt-1 text-[11px] text-[#787774]">
-                    On-chain data shows what happened. Your journal still needs to know why.
+                  <p className="mt-1 text-xs text-[#787774]">
+                    {reviewing.tokenName} · {reviewing.walletLabel}
                   </p>
                 </div>
                 <button
@@ -1083,6 +1128,9 @@ export default function WalletSyncPanel({
                 <label className="block text-xs font-medium text-[#37352f]">
                   Reason for entering <span className="text-rose-600">*</span>
                   <textarea
+                    required
+                    aria-invalid={attemptedReview && !reason.trim()}
+                    aria-describedby={attemptedReview && !reason.trim() ? "review-reason-error" : undefined}
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                     rows={3}
@@ -1090,16 +1138,30 @@ export default function WalletSyncPanel({
                     placeholder="What did you see before entering?"
                     className="mt-1 w-full rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
                   />
+                  {attemptedReview && !reason.trim() && (
+                    <span id="review-reason-error" className="block mt-1 text-[var(--mj-loss)]">
+                      Describe why you entered this trade.
+                    </span>
+                  )}
                 </label>
                 <label className="block text-xs font-medium text-[#37352f]">
                   Setup <span className="text-rose-600">*</span>
                   <input
+                    name="setup"
+                    required
+                    aria-invalid={attemptedReview && !setup.trim()}
+                    aria-describedby={attemptedReview && !setup.trim() ? "review-setup-error" : undefined}
                     value={setup}
                     onChange={(event) => setSetup(event.target.value)}
                     maxLength={120}
                     placeholder="e.g. Breakout / ATH Push"
                     className="mt-1 w-full rounded-lg border border-[#d8d7d3] bg-[#fbfbfa] px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
                   />
+                  {attemptedReview && !setup.trim() && (
+                    <span id="review-setup-error" className="block mt-1 text-[var(--mj-loss)]">
+                      Name the setup you traded.
+                    </span>
+                  )}
                 </label>
                 {[
                   {
@@ -1136,7 +1198,7 @@ export default function WalletSyncPanel({
                     )}
                   </label>
                 ))}
-                <dl className="grid grid-cols-2 gap-1 rounded-lg border p-3 text-xs tabular-nums">
+                <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 rounded-lg border border-[var(--mj-line)] bg-[var(--mj-tint)] p-3 text-xs tabular-nums">
                   {[
                     ["Gross swap P&L", reviewing.soldSol - reviewing.boughtSol],
                     ["Network fees", reviewing.tipsSol - reviewing.feesSol],
@@ -1209,7 +1271,9 @@ export default function WalletSyncPanel({
                   available.
                 </p>
                 <p className="text-xs">
-                  USD conversion uses the current SOL price of ${solPrice}. Receipts record SOL amounts.
+                  {Number.isFinite(solPrice) && solPrice > 0
+                    ? `USD conversion uses the current SOL price of $${solPrice}. Receipts record SOL amounts.`
+                    : "Waiting for a SOL price. You can review this trade now and save when the price returns."}
                 </p>
                 <label className="block text-xs font-medium text-[#37352f]">
                   Confidence at entry · {confidence}%
@@ -1223,9 +1287,19 @@ export default function WalletSyncPanel({
                   />
                 </label>
               </div>
+              {reviewError && (
+                <p
+                  ref={saveError}
+                  tabIndex={-1}
+                  role="alert"
+                  className="mt-4 rounded-lg border border-current p-3 text-xs leading-relaxed text-[var(--mj-loss)]"
+                >
+                  {reviewError}
+                </p>
+              )}
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !Number.isFinite(solPrice) || solPrice <= 0}
                 onClick={() => void createDraft()}
                 className="mt-5 w-full rounded-lg bg-[#1a73ca] px-4 py-2.5 text-xs font-semibold text-white"
               >

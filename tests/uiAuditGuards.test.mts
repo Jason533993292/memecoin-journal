@@ -68,7 +68,7 @@ test("legal pages hide app links when embedded and open external links in a new 
 test("the wallet header uses a fixed-size icon box with a wallet icon", () => {
   const source = readFileSync("src/components/WalletSyncPanel.tsx", "utf8");
   assert.doesNotMatch(source, /WalletCards/);
-  assert.equal((source.match(/inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Wallet size=\{18\}/g) ?? []).length, 2);
+  assert.equal((source.match(/inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"\s*>\s*<Wallet size=\{18\}/g) ?? []).length, 2);
 });
 
 test("sign-in labels are tied to their inputs", () => {

@@ -49,7 +49,10 @@ test("wallet sync retains its cursor and requires context for manual journal imp
   assert.match(server, /limit: SYNC_BATCH_LIMIT \+ 1/);
   assert.match(server, /tokenSnapshots/);
   assert.match(server, /marketCapSnapshotAt/);
-  assert.match(panel, /Reason and setup are required/);
+  const manualImport = panel.slice(panel.indexOf("const createDraft"), panel.indexOf("await saveWalletTrade"));
+  assert.match(manualImport, /if \(!reason\.trim\(\) \|\| !setup\.trim\(\)\) \{[^}]*return;/);
+  assert.match(panel, /id="review-reason-error"/);
+  assert.match(panel, /id="review-setup-error"/);
   const builder = await readFile(new URL("src/lib/walletJournal.ts", root), "utf8");
   assert.match(builder, /walletEventIds: reviewing\.eventIds/);
   assert.match(panel, /saveWalletTrade\(\s*user,\s*reviewing,\s*solPrice,\s*\{/);

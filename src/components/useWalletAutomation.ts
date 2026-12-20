@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { errorFeedback } from "@/lib/errorFeedback";
 import type { User } from "@/lib/firebase";
 import type { Trade } from "@/lib/types";
 import { useLocalStorageValue, writeLocalStorageValue } from "@/lib/useLocalStorage";
-import { autoLogCandidates } from "@/lib/walletJournal";
+import { autoLogCandidates, WalletReviewRequired } from "@/lib/walletJournal";
 import { authenticatedFetch, saveWalletTrade, WalletRequestError } from "@/lib/walletClient";
 import type { WalletEventLike } from "@/lib/walletPositions";
 import { useToast } from "./Toast";
@@ -76,6 +77,7 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
     [key, showToast],
   );
 
+  const priced = Number.isFinite(solPrice) && solPrice > 0;
   const sync = useCallback(
     async (linkId: string, mode: "incremental" | "rescan" = "incremental", signatures?: string[]) => {
       if (running.current)
@@ -85,6 +87,7 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
       const automatic =
         enabled && mode === "incremental" && !signatures && currentChoices(key).includes(linkId);
       const logged = new Set<string>();
+      let count = 0;
       try {
         const payload = await authenticatedFetch(user, "/api/wallet-sync", {
           method: "POST",
@@ -101,9 +104,9 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
         const events: WalletEventLike[] = payload.events;
         const incomplete = payload.result.incomplete;
         const pending = autoLogCandidates(events, linkId, new Set([...saved, ...confirmed.current]));
-        const saveable = !incomplete && solPrice > 0;
+        const saveable = !incomplete && priced;
         if (saveable) {
-          for (const position of pending.slice(0, SAVE_LIMIT)) {
+          for (const position of pending) {
             // Revoking consent in another tab, switching workspace, or opening a
             // review stops the next write, even if a sync is already in flight.
             if (
@@ -113,13 +116,19 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
               document.querySelector('[aria-modal="true"]')
             )
               break;
-            await saveWalletTrade(user, position, solPrice);
+            if (count === SAVE_LIMIT) break;
+            try {
+              await saveWalletTrade(user, position, solPrice);
+            } catch (error) {
+              if (error instanceof WalletReviewRequired) continue;
+              throw error;
+            }
+            count++;
             for (const s of position.signatures) confirmed.current.add(s);
             for (const id of position.eventIds) logged.add(id);
           }
         }
         const remaining = events.filter((event) => !logged.has(event.id));
-        const count = pending.filter((p) => logged.has(p.eventIds[0])).length;
         const needsReview = remaining.some(
           (event) =>
             event.wallet_link_id === linkId &&
@@ -134,7 +143,7 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
                 ? count + (count === 1 ? " trade saved. " : " trades saved. ")
                 : "No new closed trades. ") +
               (needsReview ? "Check open or uncertain activity in the inbox." : "");
-        const more = saveable && (payload.result.hasMore || pending.length > SAVE_LIMIT);
+        const more = saveable && (payload.result.hasMore || (count === SAVE_LIMIT && pending.length > count));
         due.current.set(linkId, Date.now() + (more ? PAGE_DELAY : POLL));
         if (active.current) {
           setReports((old) => ({ ...old, [linkId]: summary }));
@@ -155,7 +164,10 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
               linkId,
               Date.now() + (status === 429 ? 30 * 60_000 : status === 409 ? POLL : 5 * 60_000),
             );
-          const message = error instanceof Error ? error.message : "Check your connection and try again.";
+          const message = errorFeedback(
+            "Wallet auto-log paused",
+            error instanceof Error ? error.message : undefined,
+          ).description;
           setReports((old) => ({ ...old, [linkId]: "Auto-log paused. " + message }));
         }
         throw error;
@@ -165,10 +177,9 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
         setBusy("");
       }
     },
-    [enabled, key, user, solPrice, saved, showToast, refresh, configure],
+    [enabled, key, user, solPrice, priced, saved, showToast, refresh, configure],
   );
 
-  const priced = solPrice > 0;
   const poll = useEffectEvent(async () => {
     if (
       !enabled ||
@@ -216,5 +227,5 @@ export function useWalletAutomation({ user, enabled, trades, solPrice, refresh }
       document.removeEventListener("visibilitychange", check);
     };
   }, [enabled, selected, priced]);
-  return { selected, enabled, busy, configure, sync, reports };
+  return { selected, enabled, priced, busy, configure, sync, reports };
 }

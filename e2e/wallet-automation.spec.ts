@@ -186,3 +186,136 @@ test("turning off auto-log during a sync prevents a pending write", async ({ pag
   expect(state.syncs).toEqual([alpha]);
   expect(state.saves).toHaveLength(0);
 });
+
+test("a malformed token stays in review while a separate completed trade saves", async ({
+  page,
+  baseURL,
+}) => {
+  const { state, toggle, sync } = await signedIn(page, baseURL);
+  const invalid = [receipt(5, "buy"), receipt(6, "sell")];
+  for (const event of invalid) {
+    event.raw!.token!.name = "x".repeat(130);
+    event.mint = "SecondMint111111111111111111111111111111112";
+  }
+  state.events.push(...invalid);
+  await toggle.check();
+  await expect.poll(() => state.saves.length).toBe(1);
+  await expect(sync).toBeEnabled();
+  expect(state.saves[0].extra).toMatchObject({ walletSourceSignatures: ["signature-1", "signature-2"] });
+  await sync.click();
+  await expect.poll(() => state.syncs.length).toBe(2);
+  await expect(sync).toBeEnabled();
+  expect(state.saves).toHaveLength(1);
+});
+
+test("incomplete inbox response can't look like an empty wallet, and reload recovers", async ({
+  page,
+  baseURL,
+}) => {
+  await signedIn(page, baseURL);
+  await page.route("**/api/wallet-links", (route) => route.fulfill({ json: { links: [] } }), { times: 1 });
+  await page.evaluate(() => window.dispatchEvent(new Event("wallet-events-updated")));
+  const inbox = page.locator('[data-tour="wallet-review"]');
+  await expect(inbox).toContainText("Inbox unavailable");
+  await expect(inbox).not.toContainText("0 pending");
+  await click(page, "Reload wallets");
+  await expect(inbox).toContainText("2 pending");
+});
+
+test("auto-log waits for a visible journal and still works after leaving Wallets", async ({
+  page,
+  baseURL,
+}) => {
+  const { state, toggle } = await signedIn(page, baseURL);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await toggle.check();
+  await page.locator('[data-tour="nav-dashboard"]:visible').click();
+  await expect(page.getByRole("heading", { name: "Trading overview" })).toBeVisible();
+  // Let the first scheduled check run while hidden.
+  await page.waitForTimeout(500);
+  expect(state.syncs).toEqual([]);
+  expect(state.saves).toEqual([]);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => state.saves.length).toBe(1);
+  expect(state.syncs).toEqual([alpha]);
+  await page.locator('[data-tour="nav-journal"]:visible').click();
+  await expect(page.getByText("Practice Orbit", { exact: true }).first()).toBeVisible();
+});
+
+test("a failed journal read pauses remembered auto-log until Retry sync succeeds", async ({
+  page,
+  baseURL,
+}) => {
+  const { state, toggle, sync } = await signedIn(page, baseURL);
+  const receipts = state.events;
+  state.events = [];
+  await toggle.check();
+  await expect.poll(() => state.syncs.length).toBe(1);
+  await expect(sync).toBeEnabled();
+  let outage = true;
+  await page.route(/\.supabase\.co\/rest\/v1\/trades(?:\?|$)/, (route) =>
+    outage
+      ? route.fulfill({ status: 504, json: { code: "PGRST003", message: "Pool timeout" } })
+      : route.fallback(),
+  );
+  state.events = receipts;
+  await page.reload();
+  const warning = page.getByRole("alert").filter({ hasText: "Journal sync is unavailable" });
+  await expect(warning).toBeVisible({ timeout: 20_000 });
+  await expect(warning).not.toContainText("PGRST003");
+  await page.locator('[data-tour="nav-wallets"]:visible').click();
+  await expect(toggle).toBeChecked();
+  await expect(page.getByText(/Auto-log is paused/)).toBeVisible();
+  expect(state.syncs).toEqual([alpha]);
+  expect(state.saves).toEqual([]);
+  outage = false;
+  await warning.getByRole("button", { name: "Retry sync" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect.poll(() => state.saves.length).toBe(1);
+  expect(state.syncs).toEqual([alpha, alpha]);
+  expect(state.saves[0].pnl_sol).toBe(0.058127608);
+});
+
+test("review on a narrow screen keeps feedback in the dialog and preserves a rejected trade", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 660 });
+  const { state, sync } = await signedIn(page, baseURL);
+  await sync.click();
+  const notice = page.getByRole("status").filter({ hasText: "Wallet synced" });
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Review as trade", exact: true }).first().click();
+  const review = page.getByRole("dialog", { name: "Add your trade context" });
+  await expect(review).toBeVisible();
+  await expect(notice).toHaveCount(0, { timeout: 800 });
+  await expect(review).toContainText("Practice Orbit");
+  const save = review.getByRole("button", { name: "Save to Trades" });
+  const reason = review.getByPlaceholder("What did you see before entering?");
+  const setup = review.getByPlaceholder("e.g. Breakout / ATH Push");
+  await save.click();
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  await reason.fill("Tested the previous high");
+  await save.click();
+  await expect(setup).toBeFocused();
+  await setup.fill("Breakout");
+  state.failedSave = true;
+  await save.click();
+  await expect(review.getByRole("alert")).toBeInViewport();
+  await expect(review.getByRole("alert")).toContainText("Check Trades before retrying");
+  await expect(reason).toHaveValue("Tested the previous high");
+  await expect(setup).toHaveValue("Breakout");
+  expect(state.saves).toHaveLength(0);
+  state.failedSave = false;
+  await save.click();
+  await expect(review).toHaveCount(0);
+  expect(state.saves).toHaveLength(1);
+  expect(state.saves[0]).toMatchObject({ pnl_sol: 0.058127608, setup_type: "Breakout" });
+});

@@ -7,6 +7,9 @@ import {
   type WalletPosition,
 } from "./walletPositions";
 
+// A single receipt that fails local validation must not block other tokens.
+export class WalletReviewRequired extends Error {}
+
 export type WalletContext = {
   reason: string;
   setup: string;
@@ -152,6 +155,6 @@ ${pricingNotes.join("\n")}`.trim(),
   };
 
   const issue = getTradeCreateValidationError(trade);
-  if (issue) throw new Error(issue);
+  if (issue) throw new WalletReviewRequired(issue);
   return trade;
 }
