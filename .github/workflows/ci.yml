@@ -48,6 +48,11 @@ jobs:
         run: npm run test
 
       - name: Build
+        # Next inlines these at build time. Playwright intercepts the synthetic backend.
+        env:
+          NEXT_PUBLIC_DATA_BACKEND: supabase
+          NEXT_PUBLIC_SUPABASE_URL: https://ux-local-fixture.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: local-ui-fixture
         run: npm run build
 
       - name: Install browser for end-to-end checks
