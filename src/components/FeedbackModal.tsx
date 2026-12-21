@@ -190,11 +190,11 @@ export default function FeedbackModal({ isOpen, onClose, user, currentSection, o
           </div>
         )}
 
-        <div className="mt-5 grid grid-cols-3 gap-2" aria-label="Feedback category">
+        <div className="mt-5 grid grid-cols-1 min-[370px]:grid-cols-3 gap-2" aria-label="Feedback category">
           {categories.map(({ id, label, description, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => setCategory(id)} aria-pressed={category === id} className={`feedback-category rounded-xl border p-3 text-left transition-colors ${category === id ? "border-[#2383e2] bg-blue-50 text-blue-900" : "border-[#e3e2de] bg-white hover:bg-[#f7f6f3]"}`}>
+            <button key={id} type="button" onClick={() => setCategory(id)} aria-pressed={category === id} className={`feedback-category flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left min-[370px]:block sm:p-3 transition-colors ${category === id ? "border-[#2383e2] bg-blue-50 text-blue-900" : "border-[#e3e2de] bg-white hover:bg-[#f7f6f3]"}`}>
               <Icon size={16} className={category === id ? "text-[#2383e2]" : "text-[#787774]"} />
-              <span className="mt-2 block text-xs font-semibold">{label}</span>
+              <span className="block text-xs font-semibold min-[370px]:mt-2">{label}</span>
               <span className="mt-0.5 hidden text-[10px] leading-4 text-[#787774] sm:block">{description}</span>
             </button>
           ))}
@@ -204,7 +204,7 @@ export default function FeedbackModal({ isOpen, onClose, user, currentSection, o
         <textarea id="feedback-message" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 2000))} rows={6} maxLength={2000} autoFocus placeholder={category === "bug" ? "What happened, what did you expect, and what were you doing when it occurred?" : "Describe your idea and how it would improve your trading workflow."} className="feedback-input mt-2 w-full resize-y rounded-xl border border-[#d7d6d2] bg-white px-3 py-2.5 text-sm leading-6 outline-none transition focus:border-[#2383e2] focus:ring-2 focus:ring-blue-100" />
         <div className="mt-1 flex justify-between text-[10px] text-[#9b9a97]"><span>Current section and basic device details are attached automatically.</span><span>{message.length}/2000</span></div>
 
-        {user ? <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-xs text-[#5f5e5b]">
+        {user ? <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-xs text-[var(--ui-text)]">
           <input type="checkbox" checked={allowReply} onChange={(event) => setAllowReply(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-[#c7c6c2] accent-[#2383e2]" />
           <span>Allow a reply to <strong className="break-all font-semibold text-[#37352f]">{user.email || "my account email"}</strong></span>
         </label> : <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">You can write your report as a guest. Sign in only when you are ready to send it so feedback remains protected from spam.</p>}

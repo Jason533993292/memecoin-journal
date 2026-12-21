@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { CoinAvatar } from "./CoinAvatar";
 import { useTradeFilter } from "../lib/useTradeFilter";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -20,7 +21,7 @@ import {
   BookmarkPlus,
 } from "lucide-react";
 import { exportTradesToCSV, exportTradesToJSON, filterNewTradeImports, parseTradeImport } from "../lib/exportImport";
-import { formatSol, getTradeTimestamp } from "../lib/utils";
+import { formatSol, formatUsd, getTradeTimestamp } from "../lib/utils";
 import { useCurrentTime, useLocalStorageValue, writeLocalStorageValue } from "../lib/useLocalStorage";
 import { useToast } from "./Toast";
 import { getTradeBoughtUsd, getTradeSoldUsd, getUsdValueStatus } from "../lib/tradeCalculations";
@@ -45,6 +46,11 @@ interface TradeJournalViewProps {
 }
 
 const JOURNAL_PAGE_SIZE = 30;
+
+function ticker(value?: string) {
+  const symbol = value?.trim().replace(/^\$+/, "");
+  return symbol ? "$" + symbol : "";
+}
 
 export default function TradeJournalView({
   userId,
@@ -340,31 +346,12 @@ export default function TradeJournalView({
         className="hidden"
       />
 
-      {/* Breadcrumb & Title */}
-      <div className="pt-6">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">Trade Journal</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2383e2]">
-              <BookOpen size={20} />
-            </span>
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#37352f]">
-                Trade Journal
-              </h1>
-              <p className="text-xs text-[#787774] mt-0.5">
-                Log, filter by setup strategy, inspect chart screenshots, and analyze execution.
-              </p>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+      <JournalHeading
+        eyebrow={`Trade history · ${filteredTrades.length} of ${trades.length}`}
+        title="Trade Journal"
+        description="Open a trade to review your setup, chart and execution."
+      >
+          <div className="mj-actions">
             <button
               onClick={() => exportTradesToCSV(filteredTrades)}
               disabled={filteredTrades.length === 0}
@@ -395,8 +382,7 @@ export default function TradeJournalView({
             </button>
 
           </div>
-        </div>
-      </div>
+      </JournalHeading>
 
       {backupReminderDue && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/60 bg-amber-50/80 px-4 py-3 text-sm text-amber-950">
@@ -470,13 +456,13 @@ export default function TradeJournalView({
           </div>
 
           {/* Less-used filters */}
-          <details ref={moreFiltersRef} className="relative">
+          <details ref={moreFiltersRef} className="mj-filter-menu min-w-0 max-w-full open:basis-full">
             <summary className="cursor-pointer list-none bg-[#f7f6f3] border border-[#e9e9e7] rounded-md px-2.5 py-1 text-[11px] text-[#37352f]">
               More filters{[filterSetup, filterWallet, filterMistake].filter((value) => value !== "All").length > 0
                 ? ` (${[filterSetup, filterWallet, filterMistake].filter((value) => value !== "All").length})`
                 : ""}
             </summary>
-            <div className="absolute left-0 top-full z-30 mt-2 w-64 space-y-2 rounded-xl border border-[#e3e2de] bg-white p-3 shadow-xl">
+            <div className="mt-2 grid w-full gap-3 rounded-xl border border-[#e3e2de] bg-white p-3 sm:grid-cols-3">
           <select
             aria-label="Filter by setup"
             value={filterSetup}
@@ -525,8 +511,9 @@ export default function TradeJournalView({
           </details>
 
           {/* Currency Toggle */}
-          <div className="flex items-center gap-0.5 bg-[#f7f6f3] p-0.5 rounded-md border border-[#e9e9e7]">
+          <div role="group" aria-label="Trade display currency" className="flex items-center gap-0.5 bg-[#f7f6f3] p-0.5 rounded-md border border-[#e9e9e7]">
             <button
+              aria-pressed={currencyMode === "SOL"}
               onClick={() => setCurrencyMode("SOL")}
               className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
                 currencyMode === "SOL"
@@ -537,6 +524,7 @@ export default function TradeJournalView({
               SOL
             </button>
             <button
+              aria-pressed={currencyMode === "USD"}
               onClick={() => setCurrencyMode("USD")}
               className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
                 currencyMode === "USD"
@@ -663,16 +651,16 @@ export default function TradeJournalView({
                 className="trade-journal-card bg-white border border-[#e9e9e7] rounded-xl p-4 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between space-y-3 group"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-7 h-7 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xs font-bold text-neutral-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="shrink-0 w-8 h-8 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xs font-bold text-neutral-700">
                         <CoinAvatar mint={trade.ca} symbol={trade.symbol || trade.name} />
                       </span>
                       <div>
-                        <h3 className="font-bold text-xs text-[#37352f] group-hover:text-[#2383e2] transition-colors">
+                        <h3 className="font-semibold text-sm text-[#37352f] group-hover:text-[#2383e2] transition-colors">
                           {trade.name || trade.symbol}
                         </h3>
-                        <span className="text-[10px] text-[#9b9a97]">${trade.symbol}</span>
+                        <span className="text-[11px] text-[#9b9a97]">{ticker(trade.symbol)}</span>
                         {(trade.venue || (trade.quoteCurrency && trade.quoteCurrency !== "SOL")) && <span className="block text-[9px] text-[#9b9a97]">{trade.venue || "Venue not set"} · {trade.quoteSymbol || trade.quoteCurrency}</span>}
                       </div>
                     </div>
@@ -702,7 +690,7 @@ export default function TradeJournalView({
                   {(trade.setupType || trade.durationMinutes) && (
                     <div className="flex flex-wrap items-center gap-1 mb-2 text-[10px]">
                       {trade.setupType && (
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#2383e2] font-medium">
+                        <span className="px-2 py-0.5 rounded mj-setup-tag font-medium">
                           {trade.setupType}
                         </span>
                       )}
@@ -716,13 +704,13 @@ export default function TradeJournalView({
                   )}
 
                   {/* Financial Metrics */}
-                  <div className="grid grid-cols-2 gap-2 text-xs py-2 border-y border-[#f1f1ef]">
+                  <div className="mj-trade-amounts grid grid-cols-2 gap-3 text-xs py-3 border-y border-[#f1f1ef]">
                     <div>
                       <span className="text-[10px] text-[#9b9a97] block">Size ({currencyMode})</span>
                       <span className="whitespace-nowrap font-mono text-[11px] font-medium">
                         {currencyMode === "SOL"
-                          ? (trade.boughtSol || 0).toFixed(2)
-                          : (getTradeBoughtUsd(trade, solPrice).value ?? 0).toFixed(2)} {currencyMode}
+                          ? `${formatSol(trade.boughtSol)} SOL`
+                            : formatUsd(getTradeBoughtUsd(trade, solPrice).value ?? NaN)}
                       </span>
                     </div>
                     <div>
@@ -736,7 +724,7 @@ export default function TradeJournalView({
                             : "text-[#787774]"
                         }`}
                       >
-                        {currencyMode === "SOL" ? ((trade.pnlSol || 0) > 0 ? `+${formatSol(trade.pnlSol || 0)} SOL` : `${formatSol(trade.pnlSol || 0)} SOL`) : (() => { const value = getUsdValueStatus(trade, solPrice).value ?? 0; return value > 0 ? `+$${value.toFixed(2)}` : value < 0 ? `-$${Math.abs(value).toFixed(2)}` : "$0.00"; })()}
+                        {currencyMode === "SOL" ? ((trade.pnlSol || 0) > 0 ? `+${formatSol(trade.pnlSol || 0)} SOL` : `${formatSol(trade.pnlSol || 0)} SOL`) : formatUsd(getUsdValueStatus(trade, solPrice).value ?? NaN, { signed: true })}
                       </span>
                     </div>
                   </div>
@@ -856,7 +844,7 @@ export default function TradeJournalView({
                             {trade.name || trade.symbol}
                           </span>
                           <span className="text-[11px] font-normal text-[#9b9a97]">
-                            ${trade.symbol}
+                            {ticker(trade.symbol)}
                           </span>
                         </div>
                         {(trade.venue || (trade.quoteCurrency && trade.quoteCurrency !== "SOL")) && <div className="ml-6 text-[9px] text-[#9b9a97]">{trade.venue || "Venue not set"} · {trade.quoteSymbol || trade.quoteCurrency}</div>}
@@ -865,7 +853,7 @@ export default function TradeJournalView({
                       {/* Setup Strategy */}
                       <td className="notion-table-td">
                         {trade.setupType ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-[#2383e2] whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-medium mj-setup-tag whitespace-nowrap">
                             {trade.setupType}
                           </span>
                         ) : (
@@ -921,12 +909,12 @@ export default function TradeJournalView({
 
                       {/* Bought SOL */}
                       <td className="notion-table-td font-mono text-[#37352f]">
-                        {currencyMode === "SOL" ? formatSol(trade.boughtSol || 0) : "$" + (getTradeBoughtUsd(trade, solPrice).value ?? 0).toFixed(2)}
+                        {currencyMode === "SOL" ? formatSol(trade.boughtSol || 0) : formatUsd(getTradeBoughtUsd(trade, solPrice).value ?? NaN)}
                       </td>
 
                       {/* Sold SOL */}
                       <td className="notion-table-td font-mono text-[#37352f]">
-                        {currencyMode === "SOL" ? formatSol(trade.soldSol || 0) : "$" + (getTradeSoldUsd(trade, solPrice).value ?? 0).toFixed(2)}
+                        {currencyMode === "SOL" ? formatSol(trade.soldSol || 0) : formatUsd(getTradeSoldUsd(trade, solPrice).value ?? NaN)}
                       </td>
 
                       {/* Net PnL SOL */}
@@ -939,7 +927,7 @@ export default function TradeJournalView({
                             : "text-[#787774]"
                         }`}
                       >
-                        {currencyMode === "SOL" ? ((trade.pnlSol || 0) > 0 ? `+${formatSol(trade.pnlSol || 0)}` : formatSol(trade.pnlSol || 0)) : (() => { const value = getUsdValueStatus(trade, solPrice).value ?? 0; return value > 0 ? `+$${value.toFixed(2)}` : value < 0 ? `-$${Math.abs(value).toFixed(2)}` : "$0.00"; })()}
+                        {currencyMode === "SOL" ? ((trade.pnlSol || 0) > 0 ? `+${formatSol(trade.pnlSol || 0)}` : formatSol(trade.pnlSol || 0)) : formatUsd(getUsdValueStatus(trade, solPrice).value ?? NaN, { signed: true })}
                       </td>
 
                       {/* Tags */}
@@ -1033,7 +1021,7 @@ export default function TradeJournalView({
             <div className="mt-4 max-h-44 overflow-y-auto rounded-xl border border-[#e9e9e7]">
               {pendingImport.trades.slice(0, 10).map((trade, index) => (
                 <div key={`${trade.ca}-${trade.tradedAt}-${index}`} className="flex items-center justify-between border-b border-[#f1f1ef] px-3 py-2 text-xs last:border-0">
-                  <span className="font-semibold">{trade.name} <span className="font-normal text-[#787774]">${trade.symbol}</span></span>
+                  <span className="font-semibold">{trade.name} <span className="font-normal text-[#787774]">{ticker(trade.symbol)}</span></span>
                   <span className={trade.pnlSol >= 0 ? "font-mono text-emerald-700" : "font-mono text-rose-700"}>{trade.pnlSol >= 0 ? "+" : ""}{formatSol(trade.pnlSol)} SOL</span>
                 </div>
               ))}

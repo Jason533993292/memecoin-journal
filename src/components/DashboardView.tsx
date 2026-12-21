@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { CoinAvatar } from "./CoinAvatar";
 import { useDisplayCurrency } from "../lib/useDisplayCurrency";
 
@@ -9,10 +10,8 @@ import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import { formatRealizedPnl, formatSol, getTradeTimestamp } from "../lib/utils";
 import { getUsdValueStatus } from "../lib/tradeCalculations";
 import {
-  Banknote,
-  PieChart,
+  Clock3,
   CircleDot,
-  CalendarDays,
   ArrowUpRight,
   ArrowRight,
   AlertOctagon,
@@ -67,7 +66,7 @@ export default function DashboardView({
   demoMode,
   onDemoModeChange,
 }: DashboardViewProps) {
-  const [currency] = useDisplayCurrency();
+  const [currency, setCurrency] = useDisplayCurrency();
   const storedVisibleMetrics = useLocalStorageValue(preferencesStorageKey);
   const visibleMetrics = useMemo(() => {
     const parsed = parseLocalStorageValue<unknown>(storedVisibleMetrics, null);
@@ -106,6 +105,7 @@ export default function DashboardView({
     winRate,
     netPnlSol,
     netPnlUsd,
+    pnlTodayUsd,
     tradesToday,
     pnlTodaySol,
     todayLossSol,
@@ -116,12 +116,22 @@ export default function DashboardView({
     const winRate = totalTrades > 0 ? ((wins.length / totalTrades) * 100).toFixed(0) : "0";
 
     const netPnlSol = trades.reduce((acc, t) => acc + (t.pnlSol || 0), 0);
-    const netPnlUsd = trades.reduce((acc, trade) => acc + (getUsdValueStatus(trade, solPrice).value ?? 0), 0);
+    const sumUsd = (items: Trade[]) => {
+      let total = 0;
+      for (const trade of items) {
+        const { value } = getUsdValueStatus(trade, solPrice);
+        if (value === null) return null;
+        total += value;
+      }
+      return total;
+    };
+    const netPnlUsd = sumUsd(trades);
 
     // Calculate Today's calendar bounds
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const tradesToday = trades.filter((t) => getTradeTimestamp(t) >= startOfToday);
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    const tradesToday = trades.filter((t) => getTradeTimestamp(t) >= startOfToday && getTradeTimestamp(t) < tomorrow);
     const pnlTodaySol = tradesToday.reduce((acc, t) => acc + (t.pnlSol || 0), 0);
     const todayLossSol = tradesToday
       .filter((t) => (t.pnlSol || 0) < 0)
@@ -134,6 +144,7 @@ export default function DashboardView({
       winRate,
       netPnlSol,
       netPnlUsd,
+      pnlTodayUsd: sumUsd(tradesToday),
       tradesToday,
       pnlTodaySol,
       todayLossSol,
@@ -143,54 +154,37 @@ export default function DashboardView({
 
   if (loading) {
     return (
-      <div className="journal-page">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <div className="h-8 bg-[#f1f1ef] rounded-md w-56 animate-pulse"></div>
-            <div className="h-4 bg-[#f7f6f3] rounded-md w-80 animate-pulse"></div>
-          </div>
-          <div className="h-9 bg-[#f1f1ef] rounded-md w-32 animate-pulse"></div>
+      <div className="journal-page" role="status" aria-label="Loading dashboard">
+        <div className="h-14 w-52 max-w-full rounded-xl bg-[#f1f1ef] motion-safe:animate-pulse" />
+        <div className="mj-lead">
+          <div className="notion-card min-h-64 motion-safe:animate-pulse" />
+          <div className="notion-card min-h-64 motion-safe:animate-pulse" />
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-24 bg-[#fbfbfa] border border-[#e9e9e7] rounded-xl p-4 animate-pulse flex flex-col justify-between">
-              <div className="h-3 bg-[#e9e9e7] rounded w-16"></div>
-              <div className="h-6 bg-[#deddd9] rounded w-24 mt-2"></div>
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 h-80 bg-[#fbfbfa] border border-[#e9e9e7] rounded-xl animate-pulse"></div>
-          <div className="h-80 bg-[#fbfbfa] border border-[#e9e9e7] rounded-xl animate-pulse"></div>
-        </div>
+        <div className="notion-card min-h-80 motion-safe:animate-pulse" />
       </div>
     );
   }
 
+  const total = currency === "SOL" ? netPnlSol : netPnlUsd;
+  const today = currency === "SOL" ? pnlTodaySol : pnlTodayUsd;
+  const format = (amount: number | null) => amount === null ? "Unavailable" : formatRealizedPnl(amount, currency);
+  const tone = (amount: number | null) => !amount ? "" : amount > 0 ? "mj-win" : "mj-loss";
   return (
-    <div className="journal-page">
-      {/* Title */}
-      <div className="relative flex flex-col items-stretch justify-between gap-4 pt-6 sm:flex-row sm:items-start">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[#37352f]">
-              Trading overview
-            </h1>
-          </div>
-          <p className="text-xs text-[#787774] mt-1">
-            Performance, discipline, risk and journal activity in one workspace.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 sm:mt-1 sm:justify-end">
+    <div className="journal-page mj-overview">
+      <JournalHeading
+        eyebrow={`Solana · ${demoMode ? "Demo" : "Trading"} · ${currency}`}
+        title="Trading overview"
+      >
+        <div className="mj-actions mj-dash-actions">
           <button type="button" onClick={() => onDemoModeChange(!demoMode)} className={`h-8 min-w-0 rounded-lg border px-3 text-xs font-medium transition-colors ${demoMode ? "border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100" : "border-[#e3e2de] bg-white text-[#5a5957] hover:bg-[#f7f6f3]"}`}>
             {demoMode ? "Hide demo data" : "Preview demo data"}
           </button>
-          <div ref={customizeRef} className="relative">
-            <Button type="button" size="sm" variant="ghost" onPress={() => setCustomizeOpen((open) => !open)} className="h-8 min-w-0 rounded-lg border border-[#e3e2de] bg-white px-3 text-xs text-[#5a5957]">
+          <div ref={customizeRef}>
+            <Button type="button" size="sm" variant="ghost" aria-expanded={customizeOpen} onPress={() => setCustomizeOpen((open) => !open)} className="h-8 min-w-0 rounded-lg border border-[#e3e2de] bg-white px-3 text-xs text-[#5a5957]">
               <SlidersHorizontal size={13} /> Customize
             </Button>
         {customizeOpen && (
-          <div className="absolute right-0 top-10 z-20 w-56 rounded-xl border border-[#e3e2de] bg-white p-3 shadow-xl">
+          <div className="absolute right-0 top-full mt-2 z-20 w-56 max-w-full max-h-[50dvh] overflow-y-auto rounded-xl border border-[#e3e2de] bg-white p-3 shadow-xl">
             <p className="text-xs font-semibold text-[#37352f]">Dashboard cards</p>
             <p className="mt-1 text-[10px] text-[#787774]">Choose the metrics shown on this device.</p>
             <div className="mt-3 space-y-1">
@@ -205,7 +199,7 @@ export default function DashboardView({
         )}
           </div>
         </div>
-      </div>
+      </JournalHeading>
 
       {/* Daily Loss Limit Enforcement Banner */}
       {isDailyLossExceeded && (
@@ -222,84 +216,46 @@ export default function DashboardView({
         </div>
       )}
 
-      {/* Core performance metrics */}
-      <div data-tour="dashboard-summary" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-3.5">
-        {/* Net P&L */}
-        {visibleMetrics.includes("pnl") && <div className="notion-card p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center gap-1 text-[11px] text-[#787774] mb-2 sm:mb-3">
-            <span className="p-1 rounded bg-[#f1f1ef] text-[#5a5957]">
-              <Banknote size={13} />
-            </span>
-          </div>
-          <div>
-            <span className="text-[11px] sm:text-xs text-[#787774] font-medium block">Net P&L</span>
-            <div className={`text-sm sm:text-base font-semibold font-mono tabular-nums tracking-tight mt-1 ${netPnlSol >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-              {formatRealizedPnl(currency === "SOL" ? netPnlSol : netPnlUsd, currency)}
+      <div className="mj-lead">
+        <section className="notion-card mj-summary" data-tour="dashboard-summary" aria-label="Performance summary">
+          <div className="mj-balance-row">
+            <div className="mj-balance">
+              <div className="mj-summary-caption">
+                <span>{visibleMetrics.includes("pnl") ? "Net P&L" : "Trading performance"}</span>
+                <div role="group" aria-label="Dashboard currency" className="mj-currency">
+                  {(["SOL", "USD"] as const).map(unit => (
+                    <button type="button" key={unit} aria-pressed={currency === unit} onClick={() => setCurrency(unit)}>
+                      {unit}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {visibleMetrics.includes("pnl") && <>
+                <strong className="mj-net">{format(total)}</strong>
+                <span className="mj-equivalent">{netPnlUsd === null && currency === "SOL"
+                  ? "Missing USD price for one or more trades"
+                  : formatRealizedPnl(currency === "SOL" ? netPnlUsd! : netPnlSol, currency === "SOL" ? "USD" : "SOL")}</span>
+              </>}
             </div>
-            <div className="mt-1 text-[11px] font-mono text-[#787774] tabular-nums">
-              {formatRealizedPnl(currency === "SOL" ? netPnlUsd : netPnlSol, currency === "SOL" ? "USD" : "SOL")}
-            </div>
-          </div>
-        </div>}
-
-        {/* Card 3: Win Rate */}
-        {visibleMetrics.includes("winRate") && <div className="notion-card p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center gap-1 text-[11px] text-[#787774] mb-2 sm:mb-3">
-            <span className="p-1 rounded bg-[#f1f1ef] text-[#5a5957]">
-              <PieChart size={13} />
-            </span>
-          </div>
-          <div>
-            <span className="text-[11px] sm:text-xs text-[#787774] font-medium block">Win Rate</span>
-            <div className="mt-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold font-mono tabular-nums bg-[#f1f1ef] text-[#37352f]">
-                {winRate}%
+            <div className="mj-journal-art" aria-hidden="true">
+              <span/><span/><span>
+                <svg viewBox="0 0 64 54" fill="currentColor">
+                  <path d="M12 3H62L51 14H1ZM1 22H51L62 33H12ZM12 41H62L51 52H1Z" />
+                </svg>
               </span>
             </div>
           </div>
-        </div>}
+          {visibleMetrics.some(key => key !== "pnl") && <dl className="mj-metrics">
+            {visibleMetrics.includes("winRate") && <div><dt>Win rate</dt><dd>{totalTrades ? winRate+"%" : "—"}</dd></div>}
+            {visibleMetrics.includes("totalTrades") && <div><dt>Total trades</dt><dd>{totalTrades.toLocaleString()}</dd></div>}
+            {visibleMetrics.includes("today") && <div><dt>Today · {tradesToday.length} {tradesToday.length===1?"trade":"trades"}</dt><dd className={tone(today)}>{format(today)}</dd></div>}
+          </dl>}
+        </section>
 
-        {/* Card 4: Total Trades */}
-        {visibleMetrics.includes("totalTrades") && <div className="notion-card p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center gap-1 text-[11px] text-[#787774] mb-2 sm:mb-3">
-            <span className="p-1 rounded bg-[#f1f1ef] text-[#5a5957]">
-              <CircleDot size={13} />
-            </span>
-          </div>
-          <div>
-            <span className="text-[11px] sm:text-xs text-[#787774] font-medium block">Total Trades</span>
-            <div className="text-sm sm:text-base font-semibold font-mono tabular-nums tracking-tight mt-1 text-[#37352f]">
-              {totalTrades}
-            </div>
-          </div>
-        </div>}
-
-        {/* Today's activity */}
-        {visibleMetrics.includes("today") && <div className="notion-card p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center gap-1 text-[11px] text-[#787774] mb-2 sm:mb-3">
-            <span className="p-1 rounded bg-[#f1f1ef] text-[#5a5957]">
-              <CalendarDays size={13} />
-            </span>
-          </div>
-          <div>
-            <span className="text-[11px] sm:text-xs text-[#787774] font-medium block">Today</span>
-            <div className={`mt-1 text-sm font-semibold font-mono tabular-nums tracking-tight ${pnlTodaySol >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-              {formatRealizedPnl(currency === "SOL" ? pnlTodaySol : tradesToday.reduce((sum, trade) => sum + (getUsdValueStatus(trade, solPrice).value ?? 0), 0), currency)}
-            </div>
-            <div className="mt-1 text-[11px] text-[#787774]">{tradesToday.length} {tradesToday.length === 1 ? "trade" : "trades"}</div>
-          </div>
-        </div>}
-      </div>
-
-      {/* Primary analysis and recent activity */}
-      <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,0.8fr)]">
-        <EquityCurveCard trades={trades} solPrice={solPrice} onSelectTrade={onSelectTrade} />
-
-        <aside className="notion-card flex min-h-[360px] flex-col p-5" aria-labelledby="recent-activity-title">
-          <div className="flex items-start justify-between gap-3 border-b border-[#e9e9e7] pb-4">
+        <aside className="notion-card mj-recent flex flex-col" aria-labelledby="recent-activity-title">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9e9e7] pb-2">
             <div>
-              <h2 id="recent-activity-title" className="text-sm font-semibold text-[#37352f]">Recent activity</h2>
-              <p className="mt-1 text-[11px] text-[#787774]">Your latest journal outcomes.</p>
+              <h2 id="recent-activity-title" className="flex items-center gap-2 text-base font-semibold text-[#37352f]"><Clock3 size={17} /> Recent activity</h2>
             </div>
             <Button
               type="button"
@@ -316,13 +272,13 @@ export default function DashboardView({
             <div className="divide-y divide-[#e9e9e7]">
               {[...trades]
                 .sort((a, b) => getTradeTimestamp(b) - getTradeTimestamp(a))
-                .slice(0, 5)
+                .slice(0, 3)
                 .map((trade) => (
                   <button
                     key={trade.id}
                     type="button"
                     onClick={() => onSelectTrade(trade)}
-                    className="group flex w-full items-center gap-3 py-3 text-left"
+                    className="group flex w-full min-w-0 items-center gap-3 py-2.5 text-left"
                   >
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                       trade.result === "Win"
@@ -343,7 +299,7 @@ export default function DashboardView({
                           : "Date unavailable"}
                       </span>
                     </span>
-                    <span className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
+                    <span className={`mj-recent-result font-mono text-xs font-semibold tabular-nums ${
                       trade.pnlSol >= 0 ? "text-emerald-600" : "text-rose-600"
                     }`}>
                       {formatRealizedPnl(currency === "SOL" ? trade.pnlSol : (getUsdValueStatus(trade, solPrice).value ?? NaN), currency)}
@@ -352,7 +308,7 @@ export default function DashboardView({
                 ))}
             </div>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center px-3 py-4 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f1f1ef] text-[#787774]">
                 <CircleDot size={16} />
               </span>
@@ -367,6 +323,8 @@ export default function DashboardView({
           )}
         </aside>
       </div>
+      <EquityCurveCard trades={trades} solPrice={solPrice} onSelectTrade={onSelectTrade} />
+
 
       <DashboardReviewHub
         trades={trades}

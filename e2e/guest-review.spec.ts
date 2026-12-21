@@ -77,7 +77,7 @@ test("guest choices return to the requested section and never need account stora
   await page.getByPlaceholder("Paste Solana token address").fill("A".repeat(32));
   await press(page, "Save research");
   await expect(page.getByText("Research saved in this tab")).toBeVisible();
-  await press(page, "AI Trader Coach");
+  await press(page, "AI Coach");
   await expect(button(page, "Sign in to use AI Coach")).toBeVisible();
   await expect(page.getByLabel("Provider API key")).toHaveCount(0);
   await press(page, "Wallets");
@@ -137,7 +137,7 @@ test("guest recap, palette, demo preview and review cards are interactive", asyn
   await guest(page);
   await press(page, "Recap");
   await press(page, "Close daily recap");
-  await press(page, "K");
+  await page.getByRole("button", { name: /^Open Command Palette/ }).click();
   const search = page.getByPlaceholder(/Type a command/);
   await expect(search).toBeVisible();
   await search.press("Escape");
@@ -252,6 +252,33 @@ test("Escape inside the embedded terms returns to the intact sign-up form", asyn
   await expect(email).toHaveValue("demo@example.com");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Escape works as soon as the legal text is readable, even before iframe load", async ({ page }) => {
+  let finish!: () => void;
+  const delayed = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route("**/terms?embedded=1", route => route.fulfill({
+    contentType: "text/html",
+    body: '<main tabindex="0">Terms</main><img alt="" src="/slow-terms-image">',
+  }));
+  await page.route("**/slow-terms-image", async route => {
+    await delayed;
+    await route.abort().catch(() => undefined);
+  });
+  try {
+    await visit(page);
+    await press(page, "Sign up");
+    await page.getByRole("dialog").getByRole("button", { name: "Terms", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Terms of Use" });
+    const text = dialog.frameLocator("iframe").locator("main");
+    await text.click({ noWaitAfter: true });
+    expect(await text.evaluate(el => el.ownerDocument.readyState)).not.toBe("complete");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel("Email address", { exact: true })).toBeVisible();
+  } finally {
+    finish();
+  }
 });
 
 test("simple trades deduct fees once and preserve an explicit net amount", async ({ page }) => {

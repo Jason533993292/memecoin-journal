@@ -140,7 +140,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           tabIndex={-1}
           aria-label="Optional visitor analytics choice"
           className={`rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl ${
-            host ? "" : "fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 z-[140] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto md:bottom-4 md:max-h-[calc(100dvh-2rem)]"
+            host ? "relative" : "fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 z-[140] max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto md:bottom-4 md:max-h-[calc(100dvh-2rem)]"
           }`}
         >
           <button
@@ -152,7 +152,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           >
             <X size={15} aria-hidden="true" />
           </button>
-          <h2 className="pr-6 text-sm font-semibold">Optional Google Analytics</h2>
+          <h2 className="mr-7 text-sm font-semibold">Optional Google Analytics</h2>
           <p className="mt-1 text-xs leading-5 text-[var(--ui-muted)]">
             Allow Google Analytics to count site visits and page views. Google may use analytics cookies and processes browser, device, network, and page-activity data. We do not send your account email, wallet addresses, journal entries, or investing records. You can decline or change this choice later.
           </p>

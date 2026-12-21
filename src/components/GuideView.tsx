@@ -116,12 +116,12 @@ export default function GuideView({ onStartTour }: { onStartTour: () => void }) 
   const showInternalRoadmap = process.env.NEXT_PUBLIC_SHOW_INTERNAL_ROADMAP === "true";
   return (
     <div className="journal-page space-y-8 pb-12 pt-6">
-      <section className="overflow-hidden rounded-3xl border border-[#e3e2de] bg-[#0f1115] p-6 text-white shadow-sm sm:p-8">
+      <section className="mj-guide rounded-3xl border border-[#e3e2de] p-6 sm:p-8">
         <div className="max-w-3xl">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/15 text-[#55a7f1]"><BookOpenCheck size={24} /></div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#55a7f1]">Help & tutorial</p>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Learn the complete trading-review workflow.</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-300">Follow the guided tour to plan, log, reflect on and review a trade. Development planning is kept out of the normal journal experience.</p>
+          <p className="mj-eyebrow">Help & tutorial</p>
+          <h1>From your first entry to your weekly review</h1>
+          <p className="mj-description max-w-2xl">Practice with sample trades. Follow the highlights to plan a trade, record the result and spot patterns in your decisions.</p>
           <button type="button" onClick={onStartTour} className="group mt-6 flex items-center gap-3 rounded-xl bg-[#1a73ca] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#2383e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#55a7f1]">
             Start guided tour <ArrowRight size={17} className="tour-arrow" />
           </button>
@@ -133,6 +133,16 @@ export default function GuideView({ onStartTour }: { onStartTour: () => void }) 
         <article className="rounded-2xl border border-[#e3e2de] bg-white p-5"><h2 className="text-sm font-bold text-[#37352f]">2. Reflect</h2><p className="mt-2 text-xs leading-5 text-[#787774]">Add a process grade, rationale, chart and discipline tags. The review queue shows what is still missing.</p></article>
         <article className="rounded-2xl border border-[#e3e2de] bg-white p-5"><h2 className="text-sm font-bold text-[#37352f]">3. Improve</h2><p className="mt-2 text-xs leading-5 text-[#787774]">Use weekly reports, calendars, related trade groups and journal prompts to choose one concrete adjustment.</p></article>
       </section>
+
+      <details className="rounded-2xl border border-[#e3e2de] bg-white p-5">
+        <summary className="cursor-pointer text-sm font-bold text-[#37352f]">How wallet auto-log works</summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-4 text-xs leading-5 text-[#5a5957]">
+          <li>Sign in, open Wallets and link a public Solana address. The journal only reads activity. It never needs a seed phrase or permission to move funds.</li>
+          <li>Use <strong>Sync wallet</strong> to review activity first. Turn on <strong>Auto-log closed trades</strong> for each wallet you want to import from on this browser. This includes eligible past trades.</li>
+          <li>Keep the journal visible. It checks every two minutes and works through history in batches, up to 100 syncs a day across your wallets. You can use other journal tabs while it works.</li>
+          <li>Open Trades to add your reason and setup. Check the inbox for partial exits, missing receipts or payments that need your review. Some swaps are unsupported. USD estimates use the SOL price at import.</li>
+        </ol>
+      </details>
 
       <section aria-labelledby="privacy-summary-title" className="rounded-2xl border border-[#e3e2de] bg-[#fbfbfa] p-5">
         <h2 id="privacy-summary-title" className="text-sm font-bold text-[#37352f]">Where your information lives</h2>

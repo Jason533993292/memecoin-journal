@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { Trade, AiCoachBrief, ResearchItem } from "../lib/types";
 import { Bot, RefreshCw, AlertTriangle, ShieldCheck, Target, HelpCircle, Eye, EyeOff, KeyRound } from "lucide-react";
@@ -302,10 +303,9 @@ export default function AiCoachView({
   };
 
   if (!user) return <section className="journal-page space-y-4 py-6">
-    <div data-tour="ai-overview" className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-bold">AI Trader Coach · Preview</h2>
+    <JournalHeading tour="ai-overview" eyebrow="Trade review" title="AI Trader Coach · Preview">
       <button onClick={onRequestSignIn} className="rounded-lg bg-[#1a73ca] px-4 py-2 text-sm font-semibold text-white">Sign in to use AI Coach</button>
-    </div>
+    </JournalHeading>
     <p data-tour="ai-snapshot" className="text-sm">{trades.length} trades in view · No data sent to an AI provider.</p>
     <p data-tour="ai-provider-settings" className="rounded-xl border p-4 text-sm">
       Coach reviews require an account and your own provider key. Provider charges may apply.
@@ -319,27 +319,13 @@ export default function AiCoachView({
 
   return (
     <div className="journal-page">
-      {/* Title */}
-      <div data-tour="ai-overview" className="pt-6">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">AI Trader Coach</span>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-3xl font-bold tracking-tight text-[#37352f]">AI Trader Coach</h1>
-                <BetaBadge />
-              </div>
-              <p className="text-xs text-[#787774] mt-0.5">
-                AI analysis reviews your win rate, execution discipline, and mistakes.
-              </p>
-            </div>
-          </div>
-
+      <JournalHeading
+        tour="ai-overview"
+        eyebrow="Trade review"
+        title="AI Trader Coach"
+        description="Review your setups, discipline and recurring mistakes."
+        badge={<BetaBadge />}
+      >
           <button
             onClick={() => onRefreshAiBrief(provider, apiKey)}
             disabled={loadingAi || trades.length === 0 || !isProviderReady}
@@ -349,8 +335,7 @@ export default function AiCoachView({
             <RefreshCw size={13} className={loadingAi ? "animate-spin" : ""} />
             <span>{loadingAi ? "Analyzing..." : "Refresh AI Review"}</span>
           </button>
-        </div>
-      </div>
+      </JournalHeading>
 
       {/* Snapshot Cards */}
       <div data-tour="ai-snapshot" className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -398,12 +383,12 @@ export default function AiCoachView({
 
       {/* API Key Setup Box */}
       {(
-        <div data-tour="ai-provider-settings" className={`border rounded-xl p-6 shadow-xs space-y-3 ${isProviderReady ? "bg-[#fbfbfa] border-[#e9e9e7]" : "bg-rose-50 border-rose-200"}`}>
-          <div className={`flex items-center gap-2 font-semibold text-sm ${isProviderReady ? "text-[#37352f]" : "text-rose-900"}`}>
-            <AlertTriangle size={18} />
+        <div data-tour="ai-provider-settings" className="mj-provider-panel border rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2 font-semibold text-sm">
+            <KeyRound size={18} aria-hidden="true" />
             <span>{isProviderReady ? "AI provider settings" : "Set up an AI provider API key"}</span>
           </div>
-          <p className={`text-xs leading-relaxed ${isProviderReady ? "text-[#787774]" : "text-rose-700"}`}>
+          <p className="mj-description">
               Session-only keys stay in this browser tab. If you choose persistent storage, the key is encrypted in this browser with your passphrase. The passphrase is never stored. Keys are sent over HTTPS only when you request analysis, forwarded to your selected provider, and not intentionally stored by the app.
           </p>
           <div className="space-y-2 pt-2">

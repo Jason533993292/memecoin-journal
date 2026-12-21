@@ -128,112 +128,6 @@
   border-color: #c8c7c3;
 }
 
-.app-sidebar,
-.app-header {
-  background: color-mix(in srgb, var(--ui-surface) 96%, transparent);
-  border-color: var(--ui-border);
-  color: var(--ui-text);
-}
-.app-header-title { color: var(--ui-text); }
-.app-sidebar [class*="text-neutral-4"], .app-sidebar [class*="text-neutral-5"], .app-header [class*="text-neutral-5"] { color: var(--ui-muted); }
-.app-sidebar button:hover { background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-raised)); color: var(--ui-text); }
-.app-sidebar button[aria-current="page"] { background: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-raised)); color: var(--ui-text); }
-
-/* Keep sidebar content mounted while its width changes. Removing and re-adding
-   labels during the transition made long navigation names wrap briefly and
-   pushed the lower controls vertically. */
-.app-sidebar {
-  transition: width 260ms cubic-bezier(.22, 1, .36, 1);
-}
-.app-sidebar .sidebar-brand {
-  gap: 12px;
-  transition: gap 180ms ease, padding 260ms cubic-bezier(.22, 1, .36, 1);
-}
-.app-sidebar .sidebar-action {
-  gap: 12px;
-  justify-content: flex-start;
-  transform: translateX(0);
-  transition: gap 180ms ease, background-color 150ms ease, color 150ms ease, transform 150ms ease;
-}
-.app-sidebar .sidebar-action:hover {
-  transform: translateX(2px);
-}
-.app-sidebar[data-collapsed="true"] .sidebar-action:hover {
-  transform: scale(1.035);
-}
-.app-sidebar .sidebar-label {
-  min-width: 0;
-  max-width: 180px;
-  overflow: hidden;
-  white-space: nowrap;
-  opacity: 1;
-  transform: translateX(0);
-  transition: max-width 220ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease 100ms, transform 180ms ease 80ms;
-}
-.app-sidebar .sidebar-section-label {
-  max-height: 24px;
-  opacity: 1;
-  white-space: nowrap;
-  transition: max-height 180ms ease, margin 180ms ease, opacity 120ms ease 100ms;
-}
-.app-sidebar .sidebar-user-section {
-  max-height: 76px;
-  opacity: 1;
-  transition: max-height 220ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease 80ms;
-}
-.app-sidebar .sidebar-optional-section {
-  max-height: 80px;
-  opacity: 1;
-  transition: max-height 220ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease 80ms;
-}
-.app-sidebar .sidebar-account-section {
-  max-height: 44px;
-  opacity: 1;
-  transition: max-height 180ms ease, opacity 120ms ease 80ms;
-}
-.app-sidebar[data-collapsed="true"] .sidebar-brand {
-  gap: 0;
-  padding-inline: 20px;
-}
-.app-sidebar[data-collapsed="true"] .sidebar-action {
-  gap: 0;
-  justify-content: flex-start;
-}
-.app-sidebar[data-collapsed="true"] .sidebar-label {
-  max-width: 0;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-4px);
-  transition-delay: 0ms;
-}
-.app-sidebar[data-collapsed="true"] .sidebar-section-label {
-  max-height: 0;
-  margin: 0;
-  opacity: 0;
-  padding-block: 0;
-}
-.app-sidebar[data-collapsed="true"] .sidebar-user-section,
-.app-sidebar[data-collapsed="true"] .sidebar-optional-section,
-.app-sidebar[data-collapsed="true"] .sidebar-account-section {
-  max-height: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar,
-  .app-sidebar .sidebar-brand,
-  .app-sidebar .sidebar-action,
-  .app-sidebar .sidebar-label,
-  .app-sidebar .sidebar-section-label,
-  .app-sidebar .sidebar-user-section,
-  .app-sidebar .sidebar-optional-section,
-  .app-sidebar .sidebar-account-section {
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
-  }
-}
-
 .calendar-date-picker { position:relative; min-width:0; }
 .calendar-date-trigger { display:flex; min-height:38px; width:100%; align-items:center; gap:8px; border:1px solid var(--ui-border); border-radius:9px; background:var(--ui-surface); padding:8px 11px; color:var(--ui-text); font-size:12px; text-align:left; }
 .calendar-date-trigger:hover { border-color:color-mix(in srgb,var(--ui-accent) 45%,var(--ui-border)); }
@@ -254,9 +148,6 @@
 /* Status badges use color and fill, not bright white outlines. */
 .paper-trade-badge { border:0 !important; box-shadow:none !important; }
 
-html[data-theme-preview] .app-sidebar,
-html[data-theme-preview] .app-header { background:color-mix(in srgb,var(--preview-surface) 96%,transparent) !important; border-color:var(--preview-border) !important; color:var(--preview-text) !important; }
-html[data-theme-preview] .app-header-title { color:var(--preview-text) !important; }
 html[data-theme-preview] .legal-modal { background:var(--preview-surface) !important; border-color:var(--preview-border) !important; }
 html[data-theme-preview] .legal-modal header { border-color:var(--preview-border) !important; }
 
@@ -890,33 +781,6 @@ html[data-theme-preview] .daily-journal-book [class*="bg-[#eee4d2]"] {
   color: #ffffff;
 }
 
-.journal-app-shell aside .theme-preview-control {
-  width: 100%;
-  background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: none;
-}
-
-.journal-app-shell aside .theme-preview-control summary {
-  justify-content: space-between;
-  padding: 10px 12px;
-}
-
-.journal-app-shell aside .theme-preview-label {
-  color: #a3a3a3;
-  font-size: 11px;
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-.journal-app-shell aside .theme-preview-options {
-  bottom: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  top: auto;
-  width: 100%;
-}
-
 .pnl-share-modal {
   background: #0f1115;
   border-color: #33363d;
@@ -1122,30 +986,6 @@ html[data-theme-preview] .recommended-next-number {
   background: color-mix(in srgb, var(--preview-accent) 18%, var(--preview-raised)) !important;
 }
 
-/* The phone navigation is outside .journal-page and needs its own theme surface. */
-html[data-theme-preview] .mobile-bottom-dock {
-  background-color: color-mix(in srgb, var(--preview-surface) 96%, transparent) !important;
-  border-color: var(--preview-border) !important;
-  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.34);
-}
-
-html[data-theme-preview] .mobile-bottom-dock button {
-  color: var(--preview-muted) !important;
-}
-
-html[data-theme-preview] .mobile-bottom-dock button svg {
-  color: var(--preview-muted) !important;
-}
-
-html[data-theme-preview] .mobile-bottom-dock button[aria-current="page"] {
-  background-color: color-mix(in srgb, var(--preview-accent) 16%, transparent);
-  color: var(--preview-accent) !important;
-}
-
-html[data-theme-preview] .mobile-bottom-dock button[aria-current="page"] svg {
-  color: var(--preview-accent) !important;
-}
-
 /* Toasts live outside the page container, so they need explicit theme surfaces. */
 html[data-theme-preview] .app-toast {
   background-color: color-mix(in srgb, var(--preview-surface) 94%, transparent) !important;
@@ -1332,10 +1172,6 @@ html[data-theme-preview] [class*="bg-[#2383e2]"] {
   background-color: var(--preview-accent) !important;
 }
 
-html[data-theme-preview] .mobile-bottom-dock [aria-current="page"],
-html[data-theme-preview] .mobile-bottom-dock [aria-current="page"] svg {
-  color: color-mix(in srgb, var(--preview-accent) 70%, white) !important;
-}
 
 html[data-theme-preview] .public-session-banner {
   background: var(--preview-raised) !important;
@@ -1677,8 +1513,8 @@ html[data-theme-preview] .theme-preview-control button.is-active {
 .journal-page {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
-  padding-block: 2rem 4rem;
+  gap: 16px;
+  padding-block: 24px 36px;
 }
 
 .tour-tooltip-scrollbar {
@@ -1695,12 +1531,7 @@ html[data-theme-preview] .theme-preview-control button.is-active {
 
 
 
-@media (min-width: 1280px) {
-  .journal-page {
-    gap: 2.5rem;
-    padding-top: 2.5rem;
-  }
-}
+
 .command-palette-results .command-palette-section + .command-palette-section {
   margin-top: .45rem;
   padding-top: .65rem;

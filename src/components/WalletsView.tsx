@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { useEffect, useRef, useState } from "react";
 import {
   Timestamp,
@@ -382,27 +383,12 @@ export default function WalletsView({ automation, guestCapital, onGuestCapital, 
 
   return (
     <div className="journal-page">
-      {/* Breadcrumb & Title */}
-      <div className="pt-6">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">Wallets</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#37352f]">
-                Wallets
-              </h1>
-              <p className="text-xs text-[#787774] mt-0.5">
-                Check live on-chain Solana balances, manage trading wallets, and track paper trading capital.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+      <JournalHeading
+        eyebrow="Solana · Public addresses"
+        title="Wallets"
+        description="Review on-chain trades or manage your paper trading balances."
+      >
+          <div className="mj-actions">
             <button
               data-tour="new-wallet"
               onClick={() => {
@@ -419,8 +405,7 @@ export default function WalletsView({ automation, guestCapital, onGuestCapital, 
               <span>{user ? "New Wallet" : "Sign in to add a wallet"}</span>
             </button>
           </div>
-        </div>
-      </div>
+      </JournalHeading>
 
       {user && walletDataLoading && (
         <div role="status" className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">
