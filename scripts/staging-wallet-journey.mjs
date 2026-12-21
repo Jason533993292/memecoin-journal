@@ -11,13 +11,15 @@ export async function checkWalletJourney(page, user, baseUrl) {
     throw new Error("Wallet fixture requires the linked staging pooler.");
   }
   const mint = bs58.encode(randomBytes(32));
-  execFileSync("psql", ["-Xq", "-v", "ON_ERROR_STOP=1", "-v", "owner="+user.uid, "-v", "mint="+mint], {
+  // Model an already synced wallet. A random address has no public history to discover.
+  const exitSignature = bs58.encode(randomBytes(64));
+  execFileSync("psql", ["-Xq", "-v", "ON_ERROR_STOP=1", "-v", "owner="+user.uid, "-v", "mint="+mint, "-v", "exit_sig="+exitSignature], {
     env: { ...process.env, PGHOST: url.hostname, PGPORT: url.port || "5432", PGUSER: decodeURIComponent(url.username), PGDATABASE: url.pathname.slice(1) || "postgres", PGSSLMODE: "require", PGPASSWORD: process.env.STAGING_SUPABASE_DB_PASSWORD },
     input: `begin;
-      insert into public.wallet_links(user_id,address,label) values (:'owner',:'mint','Pilot fixture') returning id as link_id \\gset
+      insert into public.wallet_links(user_id,address,label,last_synced_signature,last_synced_at) values (:'owner',:'mint','Pilot fixture',:'exit_sig',now()) returning id as link_id \\gset
       insert into public.wallet_events(user_id,wallet_link_id,signature,block_time,mint,direction,sol_change,token_change,raw)
       values (:'owner',:'link_id',repeat('A',88),now()-interval '1 minute',:'mint','buy',-1,100,'{"balanceBefore":0,"balanceAfter":100,"token":{"name":"Pilot fixture","symbol":"PILOT"}}'),
-             (:'owner',:'link_id',repeat('B',88),now(),:'mint','sell',1.25,-100,'{"balanceBefore":100,"balanceAfter":0}');
+             (:'owner',:'link_id',:'exit_sig',now(),:'mint','sell',1.25,-100,'{"balanceBefore":100,"balanceAfter":0}');
       commit;`,
   });
   await page.locator('[data-tour="nav-wallets"]:visible').click();
