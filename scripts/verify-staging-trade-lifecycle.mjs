@@ -107,10 +107,10 @@ try {
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
   const accessChoice = page.locator('[data-access-choice-hydrated="true"]');
-  if (await accessChoice.waitFor({ state: "visible", timeout: 10_000 }).then(() => true).catch(() => false)) {
-    await accessChoice.getByRole("button", { name: "Close", exact: true }).click();
-    await accessChoice.waitFor({ state: "detached", timeout: 10_000 });
-  }
+  // Fresh browser contexts always start at the welcome dialog, even on a cold start.
+  await accessChoice.waitFor({ state: "visible", timeout: 45_000 });
+  await accessChoice.getByRole("button", { name: "Close", exact: true }).click();
+  await accessChoice.waitFor({ state: "detached", timeout: 10_000 });
   await page.locator('[data-tour="nav-wallets"]:visible').click();
   await page.getByRole("dialog", { name: "Wallets" }).getByRole("button", { name: "Guest mode" }).click();
   await page.getByRole("button", { name: "Skip tutorial" }).click();
