@@ -63,8 +63,8 @@ export default function DonateCard() {
   };
 
   return (
-    <section className="support-card rounded-2xl border border-[#e3e2de] bg-white p-5 shadow-sm sm:p-8" aria-labelledby="donate-card-title">
-      <div className="grid items-center gap-7 md:grid-cols-[minmax(0,1fr)_17rem] md:gap-10">
+    <section className="support-card @container rounded-2xl border border-[#e3e2de] bg-white p-5 shadow-sm sm:p-8" aria-labelledby="donate-card-title">
+      <div className="grid items-center gap-7 @min-[41rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[41rem]:gap-10">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0b63b6]">Solana donation</p>
           <h2 id="donate-card-title" className="mt-2 text-2xl font-bold tracking-tight text-[#37352f]">Support Memecoin Journal</h2>
@@ -109,7 +109,7 @@ export default function DonateCard() {
           </p>
         </div>
 
-        <div className="flex justify-center md:justify-end">
+        <div className="flex justify-center @min-[41rem]:justify-end">
           <div className="support-qr-shell flex aspect-square w-full max-w-68 items-center justify-center overflow-hidden rounded-2xl border border-[#e3e2de] bg-white p-3 shadow-sm">
             {qrDataUrl ? (
               // A data URL is generated locally and does not benefit from Next image optimization.

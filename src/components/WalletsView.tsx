@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { useEffect, useRef, useState } from "react";
 import {
   Timestamp,
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import DepositPaycheckModal from "./DepositPaycheckModal";
 import WalletSyncPanel from "./WalletSyncPanel";
+import type { WalletAutomation } from "./useWalletAutomation";
 import { useToast } from "./Toast";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
@@ -47,6 +49,7 @@ import {
 } from "../lib/journalBackend";
 
 interface WalletsViewProps {
+  automation?: WalletAutomation;
   guestCapital?: number;
   onGuestCapital?: (capital: number) => void;
   initialAction?: "add-wallet" | "wallet-sync";
@@ -63,7 +66,7 @@ function createLocalId(prefix: string) {
   return `${prefix}-${globalThis.crypto.randomUUID()}`;
 }
 
-export default function WalletsView({ guestCapital, onGuestCapital, initialAction, onRequestSignIn, trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
+export default function WalletsView({ automation, guestCapital, onGuestCapital, initialAction, onRequestSignIn, trades, solPrice = 150, onViewSaved, onImportWalletTrade }: WalletsViewProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const storagePrefix = `memecoin_journal_${user?.uid || "guest"}_`;
@@ -380,27 +383,12 @@ export default function WalletsView({ guestCapital, onGuestCapital, initialActio
 
   return (
     <div className="journal-page">
-      {/* Breadcrumb & Title */}
-      <div className="pt-6">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">Wallets</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#37352f]">
-                Wallets
-              </h1>
-              <p className="text-xs text-[#787774] mt-0.5">
-                Check live on-chain Solana balances, manage trading wallets, and track paper trading capital.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+      <JournalHeading
+        eyebrow="Solana · Public addresses"
+        title="Wallets"
+        description="Review on-chain trades or manage your paper trading balances."
+      >
+          <div className="mj-actions">
             <button
               data-tour="new-wallet"
               onClick={() => {
@@ -417,8 +405,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, initialActio
               <span>{user ? "New Wallet" : "Sign in to add a wallet"}</span>
             </button>
           </div>
-        </div>
-      </div>
+      </JournalHeading>
 
       {user && walletDataLoading && (
         <div role="status" className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">
@@ -427,7 +414,7 @@ export default function WalletsView({ guestCapital, onGuestCapital, initialActio
         </div>
       )}
 
-      <WalletSyncPanel focusAddress={initialAction === "wallet-sync"}
+      <WalletSyncPanel automation={automation} focusAddress={initialAction === "wallet-sync"}
         onRequestSignIn={onRequestSignIn ? () => onRequestSignIn("wallet-sync") : undefined}
         onViewSaved={onViewSaved} solPrice={solPrice} onImportWalletTrade={onImportWalletTrade} existingWalletSignatures={trades.flatMap((trade) => trade.walletSourceSignatures || [])} />
 

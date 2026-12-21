@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { collection, deleteDoc, doc, getDocs, setDoc } from "firebase/firestore";
 import { Bell, BookOpenCheck, Check, Clipboard, Download, ExternalLink, FileUp, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -307,16 +308,20 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch, g
   };
 
   return <div className="journal-page">
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><p className="text-xs text-[#787774]">Journal / Coin Research &amp; Thesis</p><div className="mt-1 flex items-center gap-2"><h1 className="text-2xl font-bold tracking-tight">Coin Research &amp; Thesis</h1><BetaBadge /></div><p className="mt-1 text-sm text-[#787774]">Keep the thesis, the plan, and the evidence together—then compare it with your actual trades.</p></div>
-      <div className="flex flex-wrap gap-2">
+    <JournalHeading
+      eyebrow="Watchlist · Research"
+      title="Coin Research & Thesis"
+      badge={<BetaBadge />}
+      description="Compare your original idea with the trades you took."
+    >
+      <div className="mj-actions">
         <button onClick={() => setShowReview((open) => !open)} className="rounded-lg border border-[#e3e2de] px-3 py-2 text-xs font-medium hover:bg-[#f7f6f3]"><BookOpenCheck size={14} className="mr-1 inline"/> Weekly review</button>
         <button onClick={exportJson} disabled={!items.length} className="rounded-lg border border-[#e3e2de] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#f7f6f3]"><Download size={14} className="mr-1 inline"/> Backup</button>
         <label className="cursor-pointer rounded-lg border border-[#e3e2de] px-3 py-2 text-xs font-medium hover:bg-[#f7f6f3]"><FileUp size={14} className="mr-1 inline"/> Restore<input type="file" accept="application/json,.json" className="sr-only" onChange={importJson}/></label>
         <button onClick={loadExample} className="rounded-lg border border-[#e3e2de] px-3 py-2 text-xs font-medium hover:bg-[#f7f6f3]">Try example</button>
         <button onClick={() => { setSelectedCa(""); setExampleMode(false); setDraft(blank()); }} className="rounded-lg bg-[#2383e2] px-3 py-2 text-xs font-semibold text-white hover:bg-[#176bbd]"><Plus size={14} className="mr-1 inline"/> New idea</button>
       </div>
-    </header>
+    </JournalHeading>
 
     <section className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${syncError ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#e9e9e7] bg-white text-[#5a5957]"}`} aria-live="polite">
       {guest ? <p>Temporary research · Use Backup before signing in, refreshing or closing this tab.</p> : <div><b>Research data health:</b> {loading ? "Syncing…" : syncError ? "Could not sync" : `Connected · ${items.length} ${items.length === 1 ? "entry" : "entries"}`}{lastSyncedAt && !syncError ? <span className="ml-2 text-[#9b9a97]">Last synced {new Date(lastSyncedAt).toLocaleTimeString()}</span> : null}</div>}
@@ -348,7 +353,7 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch, g
         </div>
       </aside>
 
-      <main data-tour="research-editor" className="min-w-0 rounded-xl border border-[#e9e9e7] bg-white p-4 sm:p-6">
+      <section aria-label="Thesis editor" data-tour="research-editor" className="min-w-0 rounded-xl border border-[#e9e9e7] bg-white p-4 sm:p-6">
         {draft.originalThesis && <details key={"history-" + selectedCa} className="mb-2 rounded-xl border p-3 text-xs">
           <summary className="cursor-pointer">Original thesis and recent revisions</summary>
           <p className="my-2 whitespace-pre-wrap break-words">{draft.originalThesis}</p>
@@ -392,8 +397,8 @@ export default function ResearchView({ userId, trades, onLogTradeFromResearch, g
 
         {selectedCa && <section className="mt-6 rounded-lg border border-[#f1f1ef] p-4"><div className="flex flex-wrap justify-between gap-2"><div><h3 className="text-sm font-semibold">Thesis vs. execution</h3><p className="text-xs text-[#787774]">Trades are matched by exact token address; edits here never change trade records.</p></div><span className={`font-mono text-sm font-semibold ${pnl >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{pnl >= 0 ? "+" : ""}{formatSol(pnl)} SOL</span></div>{relatedTrades.length ? <div className="mt-3 grid gap-2 sm:grid-cols-3">{relatedTrades.map((trade) => <article key={trade.id} className="rounded-md bg-[#f7f6f3] p-3 text-xs"><p className="font-semibold">{trade.result} · {trade.pnlSol >= 0 ? "+" : ""}{formatSol(trade.pnlSol)} SOL</p><p className="mt-1 text-[#787774]">{getTradeDate(trade).toLocaleDateString()} · {trade.setupType || "Other"}</p>{trade.screenshotUrl && <a href={trade.screenshotUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-blue-700"><ExternalLink size={11}/> View chart evidence</a>}</article>)}</div> : <p className="mt-3 text-xs text-[#9b9a97]">No linked trades yet. Log this exact CA in the journal to see results here.</p>}{screenshotTrades.length >= 2 && <div className="mt-4 border-t border-[#f1f1ef] pt-4"><h4 className="text-xs font-semibold">Chart evidence comparison</h4><div className="mt-2 grid gap-3 sm:grid-cols-2">{[screenshotTrades[0], screenshotTrades[screenshotTrades.length - 1]].map((trade, index) => <figure key={trade.id}><figcaption className="mb-1 text-[10px] text-[#787774]">{index === 0 ? "Earlier" : "Latest"} · {getTradeDate(trade).toLocaleDateString()}</figcaption><ResearchEvidenceImage src={trade.screenshotUrl!} alt={`${trade.name} chart screenshot ${index === 0 ? "earlier" : "latest"}`}/></figure>)}</div></div>}</section>}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1f1ef] pt-4"><p className="text-[11px] text-[#9b9a97]">{exampleMode ? "Example content is not saved; load a real token address to continue." : draft.updatedAt ? `Last saved ${new Date(draft.updatedAt).toLocaleString()}` : "Unsaved draft"}</p><button onClick={() => void save()} disabled={saving || loading || exampleMode} className="rounded-lg bg-[#2383e2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#176bbd] disabled:opacity-50"><Save size={15} className="mr-2 inline"/>{saving ? "Saving…" : "Save research"}</button></div>
-      </main>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1f1ef] pt-4"><p className="text-[11px] text-[#9b9a97]">{exampleMode ? "Example content is not saved; load a real token address to continue." : draft.updatedAt ? `Last saved ${new Date(draft.updatedAt).toLocaleString()}` : "Unsaved draft"}</p><button onClick={() => void save()} disabled={saving || loading || exampleMode} className="mj-primary rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"><Save size={15} className="mr-2 inline"/>{saving ? "Saving…" : "Save research"}</button></div>
+      </section>
     </div>
   </div>;
 }

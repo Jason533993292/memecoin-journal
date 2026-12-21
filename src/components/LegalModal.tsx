@@ -23,11 +23,15 @@ export default function LegalModal({ kind, onClose, onChange }: { kind: LegalKin
     const iframe = frame.current;
     const listenInFrame = () => iframe?.contentWindow?.addEventListener("keydown", closeOnEscape, true);
     window.addEventListener("keydown", closeOnEscape, true);
+    // A user can focus the document while its fonts, images or scripts are still
+    // loading. Entering the frame blurs the outer window before "load" fires.
+    window.addEventListener("blur", listenInFrame);
     iframe?.addEventListener("load", listenInFrame);
     listenInFrame();
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", closeOnEscape, true);
+      window.removeEventListener("blur", listenInFrame);
       iframe?.removeEventListener("load", listenInFrame);
       iframe?.contentWindow?.removeEventListener("keydown", closeOnEscape, true);
     };

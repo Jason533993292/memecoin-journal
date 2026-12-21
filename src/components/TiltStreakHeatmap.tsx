@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AlertTriangle, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { useDisplayCurrency } from "../lib/useDisplayCurrency";
 import { Trade } from "../lib/types";
@@ -26,6 +26,7 @@ type CalendarDay = {
 const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrade, currency: analyticsCurrency }: TiltStreakHeatmapProps) {
+  const calendarId = useId();
   const [sharedCurrency, handleCurrencyChange] = useDisplayCurrency();
   const currentDate = new Date();
   const currentYear = currentDate.getFullYear();
@@ -250,10 +251,12 @@ export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrad
                 type="button"
                 key={day.dayKey}
                 title={tooltipText}
+                aria-describedby={`${calendarId}-${day.dayKey}`}
+                aria-current={isToday ? "date" : undefined}
                 onClick={() => hasTrades && setSelectedDayKey((current) => current === day.dayKey ? null : day.dayKey)}
                 disabled={!hasTrades}
                 aria-pressed={selectedDayKey === day.dayKey}
-                className={`calendar-day relative flex h-12 flex-col justify-center gap-0.5 rounded-lg border px-1 py-0.5 text-center transition-colors sm:h-14 sm:px-1.5 ${
+                className={`calendar-day relative flex min-w-0 h-12 flex-col justify-center gap-0.5 rounded-lg border px-1 py-0.5 text-center transition-colors sm:h-14 sm:px-1.5 ${
                   !hasTrades
                     ? "cursor-default bg-white border-[#e9e9e7] text-[#9b9a97]"
                     : isGreen
@@ -263,12 +266,13 @@ export default function TiltStreakHeatmap({ trades, solPrice = 150, onSelectTrad
                         : "bg-neutral-100 border-neutral-300 text-neutral-800"
                 } ${selectedDayKey === day.dayKey ? "calendar-day-selected" : ""}`}
               >
-                <span className="text-[10px] font-mono sm:text-[11px]">{day.date.getDate()}{isToday ? <span className="ml-1 text-[8px] font-sans">Today</span> : null}</span>
+                <span hidden id={`${calendarId}-${day.dayKey}`}>{tooltipText}</span>
+                <span className="text-[10px] font-mono sm:text-[11px]">{day.date.getDate()}{isToday ? <span className="ml-1 hidden text-[8px] font-sans sm:inline">Today</span> : null}</span>
                 <span className="truncate whitespace-nowrap text-[9px] font-mono font-bold tracking-tight sm:text-[11px]">
                   {formatDayPnl(day)}
                 </span>
                 <span className={`text-[8px] font-medium sm:text-[9px] ${hasTrades ? "" : "invisible"}`}>
-                  {day.tradeCount} {day.tradeCount === 1 ? "trade" : "trades"}
+                  {day.tradeCount}<span className="hidden sm:inline">{day.tradeCount === 1 ? " trade" : " trades"}</span>
                 </span>
               </button>
             );

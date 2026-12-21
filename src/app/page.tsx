@@ -2,11 +2,13 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
+import "../components/JournalWorkspace.css";
 import GuestJournal, { blankNote } from "@/components/GuestJournal";
 import type { ResearchItem } from "@/lib/types";
 import type { StoredTradeDraft } from "@/lib/tradeDraft";
 import TradeReviewQueue from "@/components/TradeReviewQueue";
 import { db, type User } from "../lib/firebase";
+import { useWalletAutomation } from "@/components/useWalletAutomation";
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc, setDoc, Timestamp } from "firebase/firestore";
 import { Trade, JournalRules, AiCoachBrief, GoalSettings } from "../lib/types";
 import TopBanner from "../components/TopBanner";
@@ -191,6 +193,7 @@ function SignedInWorkspace({ user }: { user: User }) {
   if (investingEnabled && investing) return <InvestingView key={user.uid} onLeave={() => switchWorkspace(false)} />;
   return (
     <AuthenticatedApp
+      key={user.uid}
       user={user}
       arrival={arrival}
       openInvesting={investingEnabled ? (fromTrades) => switchWorkspace(true, fromTrades) : undefined}
@@ -363,17 +366,17 @@ function PublicWorkspace() {
   };
 
   return (
-    <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans"
+    <div className="journal-app-shell mj-shell"
       onClickCapture={event => { trigger.current = event.target instanceof Element ? event.target.closest("button") : null; }}
       onKeyDownCapture={() => { trigger.current = null; }}
     >
       <TopBanner currentTab={currentTab} setCurrentTab={navigate} onOpenNewTrade={requestPersonalAction} onOpenCommandPalette={() => setPalette(true)} onOpenDailyRecap={() => setRecap(true)} onOpenFeedback={() => guestMode ? setGuestFeedbackOpen(true) : requestFeature("feedback")} onOpenGuide={() => setCurrentTab("guide")} onOpenSignIn={() => openAuth("signin")} />
-      <main className="mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-20 md:pb-16 md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)] md:pr-8 lg:pr-10 xl:pr-12">
+      <main className="mj-width mj-main" data-section={currentTab}>
         <div className={`public-session-banner mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${guestMode ? "guest-session-banner border-amber-300 bg-amber-50 text-amber-950" : "border-blue-200 bg-blue-50 text-blue-950"}`}>
           <div><strong>{guestMode ? "Temporary guest session" : "Explore before signing in"}</strong><span className="ml-2">{guestMode ? "Only saved trades can be imported. Download notes and research before signing in. Refreshing or closing clears this tab." : "Demo information is fictional and is never saved."}</span></div>
-          <div className="flex gap-2">{guestMode && <button type="button" onClick={deleteGuestData} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100">Delete guest data</button>}<button type="button" onClick={() => openAuth(guestMode ? "signup" : "signin")} className="rounded-lg bg-[#1a73ca] px-3 py-1.5 font-semibold text-white hover:bg-[#155fa8]">{guestMode ? "Create account and keep my trades" : "Sign in"}</button></div>
+          <div className="flex flex-wrap gap-2">{guestMode && <button type="button" onClick={deleteGuestData} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100">Delete guest data</button>}<button type="button" onClick={() => openAuth(guestMode ? "signup" : "signin")} className="rounded-lg bg-[#1a73ca] px-3 py-1.5 font-semibold text-white hover:bg-[#155fa8]">{guestMode ? "Create account and keep my trades" : "Sign in"}</button></div>
         </div>
-        {guestMode && demoVisible && !guestTutorialOpen && <div className="mb-4 flex items-center justify-between rounded-xl border p-3 text-xs">
+        {guestMode && demoVisible && !guestTutorialOpen && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs">
           Fictional demo trades are showing. Your guest trades are kept separately.
           <button onClick={() => setPublicDemoVisible(false)} className="font-semibold underline">Show my guest trades</button>
         </div>}
@@ -390,13 +393,13 @@ function PublicWorkspace() {
         {currentTab === "ai-coach" && <AiCoachView onRequestSignIn={() => requestFeature("ai-coach")} trades={activeTrades} aiBrief={null} onRefreshAiBrief={() => requestFeature("ai-coach")} loadingAi={false} />}
         {currentTab === "guide" && <GuideView onStartTour={startGuestTour} />}
         {currentTab === "support" && <SupportView />}
-        <footer className="mt-10 border-t border-[#e9e9e7] py-4 text-xs text-[#787774]">
+        <footer className="mj-footer">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
               <span aria-hidden="true">·</span>
               <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
-              <PrivacyChoicesSlot location="footer" className="empty:hidden" />
+              <PrivacyChoicesSlot location="footer" inline={guestMode} className="empty:hidden" />
             </div>
             <CommunityLinks />
           </div>
@@ -447,7 +450,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
     setWalletAction(undefined);
     switchTab(tab);
   }, []);
-  const sidebarCollapsed = useLocalStorageValue("memecoin_journal_sidebar_collapsed") === "true";
+  const compactNavigation = useLocalStorageValue("memecoin_journal_compact_nav") === "true";
   const demoMode = useLocalStorageValue(`memecoin_journal_${user.uid}_demo_mode`) === "true";
   const [trades, setTrades] = useState<Trade[]>([]);
   const [loading, setLoading] = useState(true);
@@ -494,6 +497,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
   const aiBrief = parseLocalStorageValue<AiCoachBrief | null>(cachedAiBrief, null);
   const [loadingAi, setLoadingAi] = useState(false);
   const [permissionError, setPermissionError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -518,7 +522,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
   }, []);
 
   const demoTrades = useMemo(() => buildDemoTrades(), []);
-  const isWelcomeTourOpen = !loading && (welcomeTourOverride ?? (!welcomeComplete && trades.length < 10));
+  const isWelcomeTourOpen = !loading && !permissionError && (welcomeTourOverride ?? (!welcomeComplete && trades.length < 10));
   const tutorialDemoMode = isWelcomeTourOpen && !loading && trades.length === 0;
   const isExampleMode = demoMode || tutorialDemoMode;
   const activeTrades = isExampleMode ? demoTrades : trades;
@@ -526,37 +530,48 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
   const activeGoals = goals;
   const activeAiBrief = aiBrief;
   const activeLoading = loading;
+  const latestTradeRead = useRef(0);
 
   useEffect(() => {
     if (usesSupabaseJournal()) {
       let active = true;
       let requestInFlight = false;
+      let retryDelay = 20_000;
+      let timer: ReturnType<typeof setTimeout>;
       const loadJournal = async () => {
-        if (requestInFlight) return;
+        if (requestInFlight || !active) return;
         requestInFlight = true;
+        const read = ++latestTradeRead.current;
         try {
           const [nextTrades, preferences] = await Promise.all([
             listSupabaseTrades(user.uid),
             loadSupabasePreferences(user.uid),
           ]);
           if (!active) return;
-          setTrades(nextTrades);
+          if (read === latestTradeRead.current) setTrades(nextTrades);
           setRules(preferences.rules || DEFAULT_RULES);
           setGoals(preferences.goals || DEFAULT_GOALS);
-          setPermissionError(false);
-        } catch (error) {
-          console.error("Supabase journal load failed", error);
-          if (active) setPermissionError(true);
+          retryDelay = 20_000;
+          if (read === latestTradeRead.current) setPermissionError(false);
+        } catch {
+          retryDelay = Math.min(120_000, retryDelay * 2);
+          if (active && read === latestTradeRead.current) setPermissionError(true);
         } finally {
           if (active) setLoading(false);
           requestInFlight = false;
+          if (active && !document.hidden) timer = setTimeout(loadJournal, retryDelay);
         }
       };
+      const onVisibilityChange = () => {
+        clearTimeout(timer);
+        if (!document.hidden) void loadJournal();
+      };
       void loadJournal();
-      const interval = window.setInterval(() => void loadJournal(), 20_000);
+      document.addEventListener("visibilitychange", onVisibilityChange);
       return () => {
         active = false;
-        window.clearInterval(interval);
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
       };
     }
     const uid = user.uid;
@@ -601,7 +616,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
       unsubscribeTrades();
       unsubscribePreferences();
     };
-  }, [user.uid]);
+  }, [user.uid, loadAttempt]);
 
   const handleSaveRules = async (updated: JournalRules) => {
     try {
@@ -634,10 +649,20 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
   // Backwards-compatible trigger for modals
   const fetchTrades = useCallback(() => {
     if (!usesSupabaseJournal()) return;
+    const read = ++latestTradeRead.current;
     void listSupabaseTrades(user.uid)
-      .then((nextTrades) => setTrades(nextTrades))
-      .catch((error) => console.error("Supabase trade refresh failed", error));
+      .then((nextTrades) => {
+        if (read === latestTradeRead.current) setTrades(nextTrades);
+      })
+      .catch(() => {
+        if (read === latestTradeRead.current) setPermissionError(true);
+      });
   }, [user.uid]);
+
+  const walletAutomation = useWalletAutomation({
+    user, trades, solPrice, refresh: fetchTrades,
+    enabled: usesSupabaseJournal() && !loading && !permissionError && !isExampleMode && !isWelcomeTourOpen,
+  });
 
   useEffect(() => {
     if (!usesSupabaseJournal() || !("BroadcastChannel" in window)) return;
@@ -797,7 +822,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
   }, [activeTrades, aiBriefStorageKey, providerApiKey, selectedProvider, showToast, user]);
 
   return (
-    <div className="journal-app-shell min-h-screen bg-white text-[#37352f] font-sans">
+    <div className="journal-app-shell mj-shell">
       <TopBanner
         openInvesting={openInvesting ? () => openInvesting(currentTab === "journal") : undefined}
         currentTab={currentTab}
@@ -809,41 +834,27 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
         onDeleteTradingData={() => setIsTradingDataDeletionOpen(true)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
         onOpenGuide={() => setCurrentTab("guide")}
-        sidebarCollapsed={sidebarCollapsed}
-        onSidebarCollapsedChange={(collapsed) => writeLocalStorageValue("memecoin_journal_sidebar_collapsed", String(collapsed))}
+        compact={compactNavigation}
+        onCompactChange={(compact) => writeLocalStorageValue("memecoin_journal_compact_nav", String(compact))}
       />
 
       {/* Main Content View Container */}
-      <main className={`mx-auto min-h-screen w-full max-w-[1680px] px-5 pb-16 pt-16 transition-[padding] duration-200 md:pr-8 lg:pr-10 xl:pr-12 ${sidebarCollapsed ? "md:pl-[calc(4.5rem+2rem)] lg:pl-[calc(4.5rem+2.5rem)] xl:pl-[calc(4.5rem+3rem)]" : "md:pl-[calc(15rem+2rem)] lg:pl-[calc(15rem+2.5rem)] xl:pl-[calc(15rem+3rem)]"}`}>
+      <main className="mj-width mj-main" data-section={currentTab}>
         {isExampleMode && (
           <div className="demo-data-banner mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950">
             <div><strong>{tutorialDemoMode ? "Tutorial examples are active." : "Demo data is active."}</strong> These paper trades are only for previewing the interface and are never saved.</div>
-            {!tutorialDemoMode && <button type="button" onClick={() => writeLocalStorageValue(`memecoin_journal_${user.uid}_demo_mode`, null)} className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 font-semibold text-blue-800 hover:bg-blue-100">Return to my data</button>}
+            {!tutorialDemoMode && currentTab !== "dashboard" && <button type="button" onClick={() => writeLocalStorageValue(`memecoin_journal_${user.uid}_demo_mode`, null)} className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 font-semibold text-blue-800 hover:bg-blue-100">Return to my data</button>}
           </div>
         )}
-        {/* Firestore Permission Alert Banner */}
         {permissionError && (
-          <div className="mt-4 p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle size={18} className="shrink-0 text-amber-700" />
-              <div>
-                <strong className="font-semibold block text-amber-950">
-                  Journal sync is unavailable
-                </strong>
-                <p className="text-amber-800 text-[11px] mt-0.5">
-                  We could not read your private journal data. Check the deployed Firebase rules and your connection. The app never needs public database rules.
-                </p>
-              </div>
+          <section role="alert" className="mj-load-warning">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <div>
+              <strong>Journal sync is unavailable</strong>
+              <p>We couldn’t refresh your trades. Totals may be incomplete. Check your connection and retry before adding the same trade again.</p>
             </div>
-            <a
-              href="https://console.firebase.google.com/project/memecoin-journal/firestore/rules"
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors"
-            >
-              Open Firebase Rules →
-            </a>
-          </div>
+            <button type="button" className="mj-action" onClick={()=>setLoadAttempt(n=>n+1)}>Retry sync</button>
+          </section>
         )}
 
         {(currentTab === "dashboard" || currentTab === "journal") && !isExampleMode && (
@@ -897,7 +908,7 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
           />
         )}
 
-        {currentTab === "wallets" && <WalletsView key={user.uid} initialAction={walletAction} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
+        {currentTab === "wallets" && <WalletsView key={user.uid} automation={walletAutomation} initialAction={walletAction} trades={activeTrades} solPrice={solPrice} onViewSaved={async id => {
           try {
             const refreshed = await listSupabaseTrades(user.uid);
             setTrades(refreshed);
@@ -1115,13 +1126,13 @@ function AuthenticatedApp({ user, arrival, openInvesting }: { user: User; arriva
           </div>
         </div>
       )}
-      <footer className="mt-auto mb-[calc(6rem+env(safe-area-inset-bottom))] border-t border-[#e9e9e7] px-4 py-4 text-center text-xs text-[#787774] md:mb-0">
+      <footer className="mj-width mj-footer">
         <button type="button" onClick={() => setLegalPanel("privacy")} className="hover:text-[#2383e2]">Privacy</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setLegalPanel("terms")} className="hover:text-[#2383e2]">Terms</button>
         <span className="mx-3" aria-hidden="true">·</span>
         <button type="button" onClick={() => setCurrentTab("support")} className="hover:text-[#2383e2]">Support the project</button>
-        <PrivacyChoicesSlot location="footer" className="ml-3 inline-block empty:hidden" />
+        <PrivacyChoicesSlot location="footer" inline className="ml-3 inline-block empty:hidden" />
         <span className="mx-3" aria-hidden="true">·</span>
         <CommunityLinks className="inline-flex" />
       </footer>

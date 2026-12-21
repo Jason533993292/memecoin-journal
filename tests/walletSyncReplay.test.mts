@@ -14,7 +14,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 function harness() {
   const link = { id: "linked", user_id: "owner", address: "test-wallet", last_synced_signature: null as string | null };
   const events = new Map<string, WalletEventLike>();
-  const state = { broken: true, race: false, failWrite: false };
+  const state = { noHistory:false, providerDown:false, broken: true, race: false, failWrite: false };
   // Exercise the real Supabase query builder. Only the transport is replaced.
   const db = createClient("https://fixture.invalid", "synthetic", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -63,9 +63,11 @@ function harness() {
     if (!options?.body) return Response.json([]);
     const msg = JSON.parse(String(options.body));
     if (Array.isArray(msg)) return Response.json(msg.map(reply).reverse());
+    if(state.providerDown)return Response.json({}, {status:503});
     if (msg.method === "getAccountInfo") return Response.json({ result: { value: null } });
     if (msg.method === "getTransaction") return Response.json(reply(msg));
     assert.equal(msg.method, "getSignaturesForAddress");
+    if(state.noHistory)return Response.json({result:[]});
     const until = msg.params[1].until;
     const history = until === "exit" ? [] : until === "entry" ? ["exit"] : ["exit", "entry"];
     return Response.json({ result: history.map(signature => ({ signature, err: null })) });
@@ -114,4 +116,17 @@ test("a failed write or stale second tab cannot overwrite the saved sync cursor"
   assert.equal(link.last_synced_signature, "other-tab");
   await sync("rescan");
   assert.equal(link.last_synced_signature, "other-tab");
+});
+
+test("missing wallet, drained wallet and provider failure give distinct results",async()=>{
+  const {sync,state,link}=harness();
+  state.noHistory=true;
+  await assert.rejects(sync(), {status:404,message:/couldn’t find this wallet/});
+  state.providerDown=true;
+  await assert.rejects(sync(), (error:Error & {status?:number})=>Boolean(error.status && error.status>=500));
+  assert.equal(link.last_synced_signature,null);
+  state.noHistory=false;
+  state.providerDown=false;
+  state.broken=false;
+  assert.equal((await sync()).checkedTransactions,2);
 });

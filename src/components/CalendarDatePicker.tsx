@@ -38,7 +38,7 @@ export default function CalendarDatePicker({ value, onChange, ariaLabel = "Choos
   };
 
   return <div ref={rootRef} className="calendar-date-picker">
-    <button type="button" aria-label={ariaLabel} aria-expanded={open} className="calendar-date-trigger" onClick={() => { setCursor(parseDate(value)); setOpen((current) => !current); }}>
+    <button type="button" aria-label={`${ariaLabel} · ${display}`} aria-expanded={open} className="calendar-date-trigger" onClick={() => { setCursor(parseDate(value)); setOpen((current) => !current); }}>
       <CalendarDays size={15} /><span>{display}</span>
     </button>
     {open && <div role="dialog" aria-label={ariaLabel} className="calendar-date-popover">

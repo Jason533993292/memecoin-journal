@@ -13,7 +13,7 @@ async function explore(page: Page) {
 
 test("the restricted feature nudges once, dismisses in place, and honors reduced motion", async ({ page }) => {
   await explore(page);
-  const coach = button(page, "AI Trader Coach");
+  const coach = button(page, "AI Coach");
   const prompt = page.getByRole("dialog", { name: "Sign-in required" });
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion });

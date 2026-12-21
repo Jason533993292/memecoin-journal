@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalHeading } from "./JournalHeading";
 import { useDisplayCurrency } from "../lib/useDisplayCurrency";
 
 import { useMemo } from "react";
@@ -209,32 +210,19 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
     </div>
   );
 
+  const heading = (
+    <JournalHeading
+      eyebrow={`Performance · ${currencyMode}`}
+      title="Trading Analytics"
+      description={`${trades.length} trades across all dates. The review below follows the period you choose.`}
+    >
+      {currencySelector}
+    </JournalHeading>
+  );
   if (trades.length === 0) {
     return (
       <div className="journal-page">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">Analytics</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2383e2]">
-            <BarChart3 size={20} />
-          </span>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#37352f]">
-              Trading Analytics
-            </h1>
-            <p className="text-xs text-[#787774] mt-0.5">
-              All time · {trades.length} journaled trades. Weekly and monthly reviews below use their own date range.
-            </p>
-          </div>
-          </div>
-          {currencySelector}
-        </div>
-
+        {heading}
         <EmptyState icon={<BarChart3 size={22} />} title="Analytics begin with your first trade" detail="Log a trade from the Dashboard or Trade Journal. Setup performance, holding-time patterns, risk, and discipline insights will appear here automatically." />
       </div>
     );
@@ -242,31 +230,7 @@ export default function StatisticsView({ trades, solPrice = 150, onSelectTrade }
 
   return (
     <div className="journal-page">
-      {/* Title */}
-      <div className="pt-6">
-        <div className="flex items-center gap-2 text-xs text-[#787774] mb-2">
-          <span>Journal</span>
-          <span>/</span>
-          <span className="text-[#37352f] font-medium">Analytics</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2383e2]">
-            <BarChart3 size={20} />
-          </span>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#37352f]">
-              Trading Analytics
-            </h1>
-            <p className="text-xs text-[#787774] mt-0.5">
-              All time · {trades.length} journaled trades. Weekly and monthly reviews below use their own date range.
-            </p>
-          </div>
-          </div>
-          {currencySelector}
-        </div>
-      </div>
+      {heading}
 
       <PerformanceReportCard trades={trades} currency={currencyMode} solPrice={solPrice} />
 
