@@ -1,3 +1,4 @@
+import { eligibleMember } from "../src/lib/usageEligibility.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -24,6 +25,7 @@ async function run(identity: unknown, account: unknown) {
   };
   const dependencies: Record<string, unknown> = {
     "next/server": {
+      after: () => undefined,
       NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) },
     },
     "@/lib/firebase-admin": {
@@ -32,6 +34,8 @@ async function run(identity: unknown, account: unknown) {
       FirebaseAdminConfigurationError: class extends Error {},
     },
     "@/lib/investingAccess": access,
+    "@/lib/usageEligibility": { eligibleMember },
+    "@/lib/supabase-admin": {},
   };
   const handlers = {} as { POST: (request: Request) => Promise<Response> };
   new Function("require", "exports", compiled)((name: string) => {

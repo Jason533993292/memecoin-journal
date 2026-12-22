@@ -398,6 +398,28 @@ export type Database = {
         }
         Relationships: []
       }
+      usage_members: {
+        Row: {
+          days: string[]
+          last_visit: string
+          user_id: string
+          visible_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          days?: string[]
+          last_visit?: string
+          user_id: string
+          visible_at?: string | null
+        }
+        Update: {
+          days?: string[]
+          last_visit?: string
+          user_id?: string
+          visible_at?: string | null
+        }
+        Relationships: []
+      }
       user_feedback: {
         Row: {
           assigned_to: string | null
@@ -751,10 +773,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      note_member_visit: {
+        Args: { member_id: string; visible: boolean }
+        Returns: undefined
+      }
       patch_user_preferences: {
         Args: { p_patch: Json; p_user_id: string }
         Returns: undefined
       }
+      private_usage_counts: { Args: { excluded_ids: string[] }; Returns: Json }
       record_wallet_sync: {
         Args: { p_failed: boolean; p_unsupported: number }
         Returns: undefined

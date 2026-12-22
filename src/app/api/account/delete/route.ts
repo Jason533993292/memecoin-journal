@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     await auth.deleteUser(decodedToken.uid);
     deletionStage = "rate-limit-cleanup";
     await Promise.allSettled(
-      ["analyze", "token-lookup", "sol-balance", "account-delete"].map((action) =>
+      ["analyze", "token-lookup", "sol-balance", "presence", "account-delete"].map((action) =>
         db.collection("_server_rate_limits").doc(rateLimitDocumentId(decodedToken.uid, action)).delete()
       )
     );
