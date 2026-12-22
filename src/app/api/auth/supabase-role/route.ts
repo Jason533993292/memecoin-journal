@@ -1,5 +1,7 @@
 import { previewOwner } from "@/lib/investingAccess";
-import { NextResponse } from "next/server";
+import { eligibleMember } from "@/lib/usageEligibility";
+import { getSupabaseAdminClient } from "@/lib/supabase-admin";
+import { after, NextResponse } from "next/server";
 import {
   FirebaseAdminConfigurationError,
   getFirebaseAdmin,
@@ -26,6 +28,18 @@ export async function POST(request: Request) {
     const headers = new Headers({ "Cache-Control": "private, no-store" });
     if (previewOwner(decoded, user)) {
       headers.set("X-Investing-Preview", "enabled");
+    }
+    // Never block authentication on optional reporting.
+    if (!user.disabled && eligibleMember(user.uid, user.email, user.emailVerified,
+        headers.has("X-Investing-Preview"), process.env.USAGE_EXCLUDED_UIDS ?? "")) {
+      after(async () => {
+        try {
+          const { error } = await getSupabaseAdminClient().rpc("note_member_visit", {
+            member_id: user.uid, visible: false,
+          });
+          if (error) console.warn("Account usage count unavailable");
+        } catch { console.warn("Account usage count unavailable"); }
+      });
     }
     return NextResponse.json({ updated: true }, { headers });
   } catch (error) {

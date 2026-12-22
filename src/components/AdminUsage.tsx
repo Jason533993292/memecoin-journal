@@ -1,0 +1,74 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { User } from "firebase/auth";
+import { RefreshCw, X } from "lucide-react";
+
+type Totals = {
+  asOf: string; members: number; online: number; daily: number; weekly: number;
+  monthly: number; prior: number; retained: number; trades: number; traders: number; wallets: number;
+};
+
+export default function AdminUsage({ user, close }: {user: User; close: () => void}) {
+  const panel = useRef<HTMLDialogElement>(null);
+  const [data, setData] = useState<Totals>();
+  const [error, setError] = useState(false);
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    const dialog = panel.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function read() {
+      const token = await user.getIdToken();
+      if (controller.signal.aborted) return;
+      const response = await fetch("/api/admin/usage", {
+        cache: "no-store", headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      });
+      if (!response.ok) throw new Error();
+      const totals = await response.json();
+      if (!controller.signal.aborted) setData(totals);
+    }
+    void read().catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [revision, user]);
+
+  return (
+    <dialog ref={panel} aria-labelledby="usage-title" onCancel={close}
+      onClick={e => { if (e.target === e.currentTarget) close(); }}
+      className="m-auto max-h-[85dvh] w-[min(94vw,640px)] overflow-auto rounded-2xl bg-[var(--ui-raised)] text-inherit shadow-2xl backdrop:bg-black/60">
+      <div className="p-5 sm:p-7">
+        <header className="flex items-center gap-2">
+          <h2 className="mr-auto text-xl font-bold" id="usage-title">Site usage</h2>
+          <button type="button" disabled={!data && !error} aria-label="Refresh usage"
+            onClick={() => { setError(false); setData(undefined); refresh(n => n+1); }} className="p-2"><RefreshCw size={17}/></button>
+          <button type="button" onClick={close} aria-label="Close site usage" className="p-2"><X size={18}/></button>
+        </header>
+        {error ? <p role="alert">Usage unavailable. Refresh or sign in again.</p> : !data ?
+          <p role="status">Counting activity…</p> : <>
+          <p className="mt-1 text-xs">Private · Updated {new Date(data.asOf).toLocaleString()}</p>
+          <dl className="my-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {[
+              ["Online · 5 min", data.online], ["Last 24 hours", data.daily], ["Last 7 days", data.weekly],
+              ["Last 30 days", data.monthly], ["Accounts seen", data.members], ["Traders", data.traders],
+              ["Saved trades", data.trades], ["Linked wallets", data.wallets],
+              ["Weekly return", data.prior ? Math.round(100 * data.retained/data.prior)+"%" : "—"],
+            ].map(([label, value],i) =>
+              <div key={label} className={`rounded-xl border border-current/15 p-3 ${i===0 ? "bg-emerald-500/10" : ""}`}>
+                <dt className="text-xs font-medium">{label}</dt>
+                <dd className="mt-2 text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
+              </div>)}
+          </dl>
+          <div className="space-y-2 text-sm leading-relaxed">
+            <p>{data.prior ? `${data.retained} of ${data.prior} accounts from the previous seven UTC days returned in the latest seven, including today.` : "No comparison week yet."}</p>
+            <p>Counts start at rollout and include verified members who open the journal. Guests, the owner and identified tests are excluded. Saved totals include earlier entries for those members.</p>
+            <p>Online counts only members who opted in and had a visible tab in the past five minutes.</p>
+          </div>
+        </>}
+      </div>
+    </dialog>
+  );
+}

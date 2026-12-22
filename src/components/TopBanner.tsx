@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import AdminUsage from "./AdminUsage";
 import ThemePreviewControl from "./ThemePreviewControl";
 import MarketPricePicker from "./MarketPricePicker";
 import {
@@ -64,10 +65,29 @@ export default function TopBanner({
   compact = false,
   onCompactChange,
 }: TopBannerProps) {
-  const { user, loginWithGoogle, logout, resendVerification, resetPassword } = useAuth();
+  const { user, investingEnabled, loginWithGoogle, logout, resendVerification, resetPassword } = useAuth();
   const { showToast } = useToast();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [shortcut, setShortcut] = useState("");
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [presence, setPresence] = useState("");
+  useEffect(() => {
+    if (!user || presence !== user.uid || navigator.doNotTrack === "1") return;
+    let active = true;
+    const ping = async () => {
+      if (document.hidden) return;
+      try {
+        const token = await user.getIdToken();
+        if (active && !document.hidden) await fetch("/api/account/presence", {
+          method: "POST", headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000),
+        });
+      } catch { /* Optional reporting must not disrupt journal actions. */ }
+    };
+    void ping();
+    const timer = window.setInterval(ping, 120000);
+    document.addEventListener("visibilitychange", ping);
+    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", ping); };
+  }, [user, presence]);
   const [securityHistoryOpen, setSecurityHistoryOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const previousTab = useRef(currentTab);
@@ -230,6 +250,16 @@ export default function TopBanner({
                   <strong>{user.displayName || "Account & privacy"}</strong>
                   <span>{user.email}</span>
                 </div>
+                {investingEnabled ? (
+                  <button type="button" onClick={() => { setAccountMenuOpen(false); setUsageOpen(true); }}>
+                    <LayoutDashboard size={14} /> Site usage
+                  </button>
+                ) : user.emailVerified && (
+                  <button type="button" aria-pressed={presence === user.uid}
+                    onClick={() => setPresence(presence === user.uid ? "" : user.uid)}>
+                    Include me in online count · {presence === user.uid ? "On" : "Off"}
+                  </button>
+                )}
                 {!user.emailVerified && (
                   <button
                     type="button"
@@ -403,6 +433,9 @@ export default function TopBanner({
           </button>
         </div>
       </div>
+      {usageOpen && investingEnabled && user && (
+        <AdminUsage key={user.uid} user={user} close={() => setUsageOpen(false)} />
+      )}
       {securityHistoryOpen && user && (
         <AccountSecurityHistoryModal user={user} onClose={() => setSecurityHistoryOpen(false)} />
       )}
