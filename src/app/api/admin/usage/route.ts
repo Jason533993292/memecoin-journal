@@ -17,7 +17,9 @@ export async function GET(request: Request) {
       excluded_ids: [token.uid, ...(process.env.USAGE_EXCLUDED_UIDS ?? "").split(/[\s,]+/)],
     });
     if (error || !data) return reply({}, 503);
-    return reply(data, 200);
+    if (typeof data !== "object" || Array.isArray(data)) return reply({}, 503);
+    const guests = await getSupabaseAdminClient().rpc("private_guest_counts");
+    return reply({ ...data, visitors: guests.error ? null : guests.data }, 200);
   } catch {
     return reply({}, 503);
   }

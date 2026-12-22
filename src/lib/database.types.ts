@@ -773,6 +773,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      note_guest_visit: {
+        Args: { browser_hash_id: string; in_guest: boolean }
+        Returns: undefined
+      }
       note_member_visit: {
         Args: { member_id: string; visible: boolean }
         Returns: undefined
@@ -781,6 +785,7 @@ export type Database = {
         Args: { p_patch: Json; p_user_id: string }
         Returns: undefined
       }
+      private_guest_counts: { Args: never; Returns: Json }
       private_usage_counts: { Args: { excluded_ids: string[] }; Returns: Json }
       record_wallet_sync: {
         Args: { p_failed: boolean; p_unsupported: number }

@@ -5,6 +5,10 @@ import type { User } from "firebase/auth";
 import { RefreshCw, X } from "lucide-react";
 
 type Totals = {
+  visitors: null | {
+    online: number; daily: number; weekly: number; monthly: number;
+    guestOnline: number; guestDaily: number; guestWeekly: number; guestMonthly: number;
+  };
   asOf: string; members: number; online: number; daily: number; weekly: number;
   monthly: number; prior: number; retained: number; trades: number; traders: number; wallets: number;
 };
@@ -50,6 +54,21 @@ export default function AdminUsage({ user, close }: {user: User; close: () => vo
         {error ? <p role="alert">Usage unavailable. Refresh or sign in again.</p> : !data ?
           <p role="status">Counting activity…</p> : <>
           <p className="mt-1 text-xs">Private · Updated {new Date(data.asOf).toLocaleString()}</p>
+          <h3 className="mt-5 font-semibold">Signed-out browsers</h3>
+          {data.visitors ? <table className="my-2 w-full text-right text-sm tabular-nums">
+            <thead><tr><th className="text-left">Period</th><th>All visitors</th><th>Of those, guests</th></tr></thead>
+            <tbody>{[
+              ["Online · 5 min", data.visitors.online, data.visitors.guestOnline],
+              ["Last 24 hours", data.visitors.daily, data.visitors.guestDaily],
+              ["Last 7 days", data.visitors.weekly, data.visitors.guestWeekly],
+              ["Last 30 days", data.visitors.monthly, data.visitors.guestMonthly],
+            ].map(([label, total, guests]) => <tr key={label} className="border-t border-current/10">
+              <th scope="row" className="py-2 text-left font-normal">{label}</th>
+              <td>{total}</td><td>{guests}</td>
+            </tr>)}</tbody>
+          </table> : <p role="status">Visitor counts unavailable.</p>}
+          <p className="text-xs">Consenting browsers only. Guests are included in visitors. Someone who signs in can appear in both sections.</p>
+          <h3 className="mt-5 font-semibold">Signed-in accounts</h3>
           <dl className="my-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               ["Online · 5 min", data.online], ["Last 24 hours", data.daily], ["Last 7 days", data.weekly],
@@ -64,8 +83,8 @@ export default function AdminUsage({ user, close }: {user: User; close: () => vo
           </dl>
           <div className="space-y-2 text-sm leading-relaxed">
             <p>{data.prior ? `${data.retained} of ${data.prior} accounts from the previous seven UTC days returned in the latest seven, including today.` : "No comparison week yet."}</p>
-            <p>Counts start at rollout and include verified members who open the journal. Guests, the owner and identified tests are excluded. Saved totals include earlier entries for those members.</p>
-            <p>Online counts only members who opted in and had a visible tab in the past five minutes.</p>
+            <p>Account counts start at rollout and include verified members who open the journal. Guests, the owner and identified tests are excluded. Saved totals include earlier entries for those members.</p>
+            <p>Signed-in online counts only members who opted in and had a visible tab in the past five minutes.</p>
           </div>
         </>}
       </div>
