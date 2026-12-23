@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import "../components/JournalWorkspace.css";
+import { useGuestVisit } from "@/components/useGuestVisit";
 import GuestJournal, { blankNote } from "@/components/GuestJournal";
 import type { ResearchItem } from "@/lib/types";
 import type { StoredTradeDraft } from "@/lib/tradeDraft";
@@ -216,6 +217,7 @@ function PublicWorkspace() {
     write: (value: StoredTradeDraft | null) => { draftRef.current = value; },
   }), []);
   const [guestMode, setGuestMode] = useState(false);
+  useGuestVisit(guestMode);
   const [guestTutorialOpen, setGuestTutorialOpen] = useState(false);
   const [guestFeedbackOpen, setGuestFeedbackOpen] = useState(false);
   const [feedbackDraft, setFeedbackDraft] = useState<FeedbackDraft>();

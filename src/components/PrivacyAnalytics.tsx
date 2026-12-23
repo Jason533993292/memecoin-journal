@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
+import { setVisitConsent } from "./useGuestVisit";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import LegalModal from "./LegalModal";
@@ -115,6 +116,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
       // Honor the choice for this page even if the browser blocks persistence.
     }
     if (next === "allow" && window.navigator.doNotTrack !== "1") prepareGoogleTagManager();
+    setVisitConsent(next === "allow");
     setConsent(next);
     setOpen(false);
     // A loaded analytics script cannot be reliably unloaded. Reload after
@@ -154,7 +156,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
           </button>
           <h2 className="mr-7 text-sm font-semibold">Optional Google Analytics</h2>
           <p className="mt-1 text-xs leading-5 text-[var(--ui-muted)]">
-            Allow Google Analytics to count site visits and page views. Google may use analytics cookies and processes browser, device, network, and page-activity data. We do not send your account email, wallet addresses, journal entries, or investing records. You can decline or change this choice later.
+            Allow Google Analytics to count visits and page views. We also use a random 30-day browser ID to count signed-out visits and Guest mode while this tab is visible. Google may use analytics cookies and processes browser, device, network, and page-activity data. We do not send your account email, wallet addresses, journal entries, or investing records. You can decline or change this choice later.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -162,7 +164,7 @@ function AnalyticsControls({ host, footer }: { host: HTMLDivElement | null; foot
               onClick={() => choose("allow")}
               className="rounded-lg bg-[#0b4f8a] px-3 py-2 text-xs font-semibold text-white hover:bg-[#093f6e]"
             >
-              Allow Google Analytics
+              Allow analytics
             </button>
             <button
               type="button"
