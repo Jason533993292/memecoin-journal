@@ -199,14 +199,12 @@ html[data-theme-preview] .crypto-book {
   & .cj-header .theme-preview-options button:focus-visible {
     outline-offset: -2px;
   }
-  & .cj-header .theme-preview-options button {
+  & .cj-header .theme-preview-options button:where(:not(:hover, :focus-visible, .is-active)) {
     color: var(--ui-text);
+  }
+  & .cj-header .theme-preview-options button {
     font-size: 13px;
     padding: 7px;
-  }
-  & .cj-header .theme-preview-options button:is(:hover, .is-active) {
-    color: var(--cj-on-accent);
-    background: var(--cj-accent);
   }
   & .cj-logo {
     display: grid;
