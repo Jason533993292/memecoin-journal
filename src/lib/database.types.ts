@@ -785,7 +785,7 @@ export type Database = {
         Args: { p_patch: Json; p_user_id: string }
         Returns: undefined
       }
-      private_guest_counts: { Args: never; Returns: Json }
+      private_guest_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       private_usage_counts: { Args: { excluded_ids: string[] }; Returns: Json }
       record_wallet_sync: {
         Args: { p_failed: boolean; p_unsupported: number }
