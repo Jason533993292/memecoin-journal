@@ -10,7 +10,7 @@ type Totals = {
     guestOnline: number; guestDaily: number; guestWeekly: number; guestMonthly: number;
   };
   asOf: string; members: number; online: number; daily: number; weekly: number;
-  monthly: number; prior: number; retained: number; trades: number; traders: number; wallets: number;
+  monthly: number; trades: number; traders: number; wallets: number;
 };
 
 export default function AdminUsage({ user, close }: {user: User; close: () => void}) {
@@ -36,8 +36,27 @@ export default function AdminUsage({ user, close }: {user: User; close: () => vo
       const totals = await response.json();
       if (!controller.signal.aborted) setData(totals);
     }
-    void read().catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
+    let busy = false;
+    async function update() {
+      if (busy || document.hidden || controller.signal.aborted) return;
+      busy = true;
+      try {
+        await read();
+        if (!controller.signal.aborted) setError(false);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        busy = false;
+      }
+    }
+    void update();
+    const timer = window.setInterval(update, 30000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [revision, user]);
 
   return (
@@ -54,6 +73,18 @@ export default function AdminUsage({ user, close }: {user: User; close: () => vo
         {error ? <p role="alert">Usage unavailable. Refresh or sign in again.</p> : !data ?
           <p role="status">Counting activity…</p> : <>
           <p className="mt-1 text-xs">Private · Updated {new Date(data.asOf).toLocaleString()}</p>
+          <dl className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-current/15 bg-emerald-500/10 p-3">
+              <dt className="text-sm font-medium">Unique accounts</dt>
+              <dd className="text-2xl font-bold tabular-nums">{data.members.toLocaleString()}</dd>
+              <dd className="text-xs">Seen since rollout</dd>
+            </div>
+            <div className="rounded-xl border border-current/15 bg-sky-500/10 p-3">
+              <dt className="text-sm font-medium">Guest mode</dt>
+              <dd className="text-2xl font-bold tabular-nums">{data.visitors?.guestMonthly.toLocaleString() ?? "—"}</dd>
+              <dd className="text-xs">Unique browsers · 30 days</dd>
+            </div>
+          </dl>
           <h3 className="mt-5 font-semibold">Signed-out browsers</h3>
           {data.visitors ? <table className="my-2 w-full text-right text-sm tabular-nums">
             <thead><tr><th className="text-left">Period</th><th>All visitors</th><th>Of those, guests</th></tr></thead>
@@ -72,17 +103,15 @@ export default function AdminUsage({ user, close }: {user: User; close: () => vo
           <dl className="my-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               ["Online · 5 min", data.online], ["Last 24 hours", data.daily], ["Last 7 days", data.weekly],
-              ["Last 30 days", data.monthly], ["Accounts seen", data.members], ["Traders", data.traders],
+              ["Last 30 days", data.monthly], ["Traders", data.traders],
               ["Saved trades", data.trades], ["Linked wallets", data.wallets],
-              ["Weekly return", data.prior ? Math.round(100 * data.retained/data.prior)+"%" : "—"],
             ].map(([label, value],i) =>
-              <div key={label} className={`rounded-xl border border-current/15 p-3 ${i===0 ? "bg-emerald-500/10" : ""}`}>
+              <div key={label} className={`rounded-xl border border-current/15 p-3 ${i===0 ? "col-span-2 sm:col-span-3 bg-emerald-500/10" : ""}`}>
                 <dt className="text-xs font-medium">{label}</dt>
                 <dd className="mt-2 text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
               </div>)}
           </dl>
           <div className="space-y-2 text-sm leading-relaxed">
-            <p>{data.prior ? `${data.retained} of ${data.prior} accounts from the previous seven UTC days returned in the latest seven, including today.` : "No comparison week yet."}</p>
             <p>Account counts start at rollout and include verified members who open the journal. Guests, the owner and identified tests are excluded. Saved totals include earlier entries for those members.</p>
             <p>Signed-in online counts only members who opted in and had a visible tab in the past five minutes.</p>
           </div>
