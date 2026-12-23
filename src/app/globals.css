@@ -745,40 +745,35 @@ html[data-theme-preview] .daily-journal-book [class*="bg-[#eee4d2]"] {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.theme-preview-control button:hover,
-.theme-preview-control button.is-active {
-  background: var(--ui-accent);
-  color: #ffffff;
-}
-
-.theme-preview-control button[data-theme-option="terminal"]:is(:hover, .is-active) {
+/* Preview the target palette independently of the current workspace theme. */
+.theme-preview-control button[data-theme-option="terminal"]:is(:hover, :focus-visible, .is-active) {
   background: #38d39f;
   color: #07110e;
 }
 
-.theme-preview-control button[data-theme-option="premium-journal"]:is(:hover, .is-active) {
+.theme-preview-control button[data-theme-option="premium-journal"]:is(:hover, :focus-visible, .is-active) {
   background: #c5874e;
   color: #17100a;
 }
 
-.theme-preview-control button[data-theme-option="modern-platform"]:is(:hover, .is-active) {
+.theme-preview-control button[data-theme-option="modern-platform"]:is(:hover, :focus-visible, .is-active) {
   background: #6d7dff;
-  color: #ffffff;
+  color: #060c22;
 }
 
-.theme-preview-control button[data-theme-option="ocean"]:is(:hover, .is-active) {
+.theme-preview-control button[data-theme-option="ocean"]:is(:hover, :focus-visible, .is-active) {
   background: #22b8cf;
   color: #071419;
 }
 
-.theme-preview-control button[data-theme-option="graphite"]:is(:hover, .is-active) {
+.theme-preview-control button[data-theme-option="graphite"]:is(:hover, :focus-visible, .is-active) {
   background: #a78bfa;
   color: #120c1d;
 }
 
-.theme-preview-control button[data-theme-option="default"]:is(:hover, .is-active) {
+.theme-preview-control button[data-theme-option="default"]:is(:hover, :focus-visible, .is-active) {
   background: #2383e2;
-  color: #ffffff;
+  color: #020916;
 }
 
 .pnl-share-modal {
@@ -1502,12 +1497,6 @@ html[data-theme-preview] .theme-preview-options {
 
 html[data-theme-preview] .theme-preview-control button {
   color: var(--preview-muted);
-}
-
-html[data-theme-preview] .theme-preview-control button:hover,
-html[data-theme-preview] .theme-preview-control button.is-active {
-  background: var(--preview-accent);
-  color: #ffffff;
 }
 
 .journal-page {
