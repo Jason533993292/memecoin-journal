@@ -1268,11 +1268,6 @@ html[data-theme-preview] .support-warning {
   color: var(--preview-text) !important;
 }
 
-html[data-theme-preview] .support-qr-shell {
-  background-color: #ffffff !important;
-  border-color: var(--preview-border) !important;
-}
-
 html[data-theme-preview] .legal-document {
   background-color: var(--preview-surface) !important;
   border-color: var(--preview-border) !important;
